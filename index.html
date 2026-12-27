@@ -584,7 +584,7 @@ main.night .pin{box-shadow:0 3px #503424,0 0 10px 3px #ffd16699}
 <div class="row" id="sceneSwitch" role="group" aria-label="住哪儿场景"><button id="sceneMove" aria-pressed="true">搬家</button><button id="sceneTravel" aria-pressed="false">旅游</button><button id="sceneExam" aria-pressed="false">考点</button><button id="sceneCare" aria-pressed="false">陪护</button></div>
 <div class="group"><div class="label"><label for="address" id="addressLabel">想搬去哪？</label><button class="link" id="houses">比选房源</button><button class="link" id="compare">＋ 对比旧家</button></div>
 <input id="address" placeholder="例如 南京市鼓楼区汉口路22号" maxlength="100">
-<input id="old" hidden aria-label="旧家地址" placeholder="输入旧家地址（选填）" maxlength="100">
+<input id="old" hidden aria-label="旧家地址" placeholder="输入旧家地址，选填" maxlength="100">
 <div id="rents" class="row" hidden>
 <label><span id="newRentLabel">新家月租</span><input id="newRent" type="number" min="0" step="0.01" inputmode="decimal" placeholder="元/月 · 选填"></label>
 <label><span id="oldRentLabel">旧家月租</span><input id="oldRent" type="number" min="0" step="0.01" inputmode="decimal" placeholder="元/月 · 选填"></label>
@@ -1152,7 +1152,7 @@ function assumptions(n){
  const notes=[]
  if(!n.explicit)notes.push((n.periodOnly?'只写了时段，推测为':'未写时间，系统暂排在')+dayTime(n.minutes))
  if(!n.namedPlace)notes.push('未写具体地名，按类别在家附近匹配')
- if(n.freq==null)notes.push('未写频次，年账单按日常类型算（工作日260天、周末104天）')
+ if(n.freq==null)notes.push('未填频次，年账单按日常类型算。工作日260天，周末104天')
  return notes
 }
 function predictConvenience(r,old){
@@ -1244,7 +1244,7 @@ async function findSurprises(r,key,prefs){
    const ranked=surpriseKinds.map(([kind,label],j)=>({kind,label,score:surpriseScore(kind,prefs)-((hash(leg.a.name+leg.b.name)+k+j)%3)*.01})).sort((a,b)=>b.score-a.score)
    const {kind,label}=ranked[0]
    const mid=pathMid(leg)
-   return {kind,name:'沿途'+label+'（示意）',pos:mid,legIndex:i,atMin:midpointMinute(sched[i]),near:leg.b===r.home?'回家路上':'去'+leg.b.name+'路上',demo:true,fit:Math.round(surpriseScore(kind,prefs)*10)/10,why:surpriseWhy(kind,prefs)}
+   return {kind,name:'沿途'+label+'示意点',pos:mid,legIndex:i,atMin:midpointMinute(sched[i]),near:leg.b===r.home?'回家路上':'去'+leg.b.name+'路上',demo:true,fit:Math.round(surpriseScore(kind,prefs)*10)/10,why:surpriseWhy(kind,prefs)}
   }).sort((a,b)=>b.fit-a.fit)
  }
  const out=[]
@@ -1453,7 +1453,7 @@ function convenienceScore(r,prefs,opts={}){
   ['最长一段占 '+Math.round(hardShare*100)+'%',-hardPenalty],
   [r.rush?'有衔接赶不上':r.timing?.windows?.length?'衔接都来得及':'暂无可核对的预约衔接',-rushPenalty],
   [r.weatherExtraMin?'今天天气多约 '+r.weatherExtraMin+' 分钟':'天气无额外耗时',-weatherPenalty],
-  ['性格契合'+(topBonus.length?'（'+topBonus.map(v=>v[0]).join('、')+'）':''),bonus]]}
+  ['性格契合'+(topBonus.length?' · '+topBonus.map(v=>v[0]).join('、'):''),bonus]]}
 }
 // 模型诊断：依据质量、不确定区间与敏感性，纯本地计算，不新增请求。
 // 每段按所选方式来源计依据权重：高德真实路线 1、高德+估算 0.6、估算 0，
@@ -1539,10 +1539,10 @@ function homeDecision(items,ordered,labels={}){
  if(pass.length===1)return {kind:'one',headline:'建议先看 '+pass[0].address,detail:items.length+' 套里只有它符合你的底线。'+vsBase(pass[0])+'。'}
  if(pass.length>1){const top=pass[0],tied=pass.filter(x=>x.fitScore===top.fitScore&&x.verdict.adjustedMin===top.verdict.adjustedMin)
   return {kind:'many',headline:tied.length>1?tied.map(x=>x.address).join('、')+' 并列符合底线':'这几套符合底线，按你的偏好先看 '+top.address,
-   detail:(tied.length>1?'契合分和在路上时间都一样，不替你硬分高下。':'')+vsBase(top)+'。'}}
- if(pending.length)return {kind:'pending',headline:'现在还不能定',detail:pending.map(x=>x.address+' 还差：'+x.verdict.pending.join('、')).join('；')+'。先补齐再做决定，不把待确认当没过。'}
+   detail:(tied.length>1?'契合分和路上用时相同。':'')+vsBase(top)+'。'}}
+ if(pending.length)return {kind:'pending',headline:'现在还不能定',detail:pending.map(x=>x.address+' 还差：'+x.verdict.pending.join('、')).join('；')+'。补齐这些信息再比较。'}
  if(fail.length&&none.length)return {kind:'rank',headline:'先看 '+none[0].address,detail:fail.map(x=>x.address+'：'+x.verdict.reasons.join('、')).join('；')+'。其余还没设全局底线，'+vsBase(none[0])+'。'}
- if(fail.length)return {kind:'none',headline:'这几套都没过你的底线，建议继续找',detail:fail.map(x=>x.address+'：'+x.verdict.reasons.join('、')).join('；')+'。不替你放宽底线。'}
+ if(fail.length)return {kind:'none',headline:'这几套都没过你的底线，建议继续找',detail:fail.map(x=>x.address+'：'+x.verdict.reasons.join('、')).join('；')+'。'}
  const top=order[0]
  return {kind:'rank',headline:'还没设底线，示例排序里先看 '+top.address,detail:vsBase(top)+'。设了'+limitLabel+'后会先筛硬条件。'}
 }
@@ -1551,7 +1551,7 @@ function monthlyKnown(rent,annualFare,other){
  const missing=[]
  if(!validRent(rent))missing.push('月租')
  if(!Number.isFinite(annualFare)||annualFare<0)missing.push('车费粗估')
- if(other===''||other==null||!validRent(other))missing.push('其他固定支出（没有填 0）')
+ if(other===''||other==null||!validRent(other))missing.push('其他固定支出，无支出填 0')
  const fareMonthly=Number.isFinite(annualFare)&&annualFare>=0?Math.round(annualFare/12*100)/100:null
  const total=missing.length?null:Math.round((+rent+fareMonthly+ +other)*100)/100
  return {total,missing,fareMonthly,rent:validRent(rent)?+rent:null,other:validRent(other)?+other:null}
@@ -1906,7 +1906,7 @@ async function jsQuery(path,p){
  const loc=a=>a?a.getLng()+','+a.getLat():''
  return timed(finish=>{
   function callback(status,result){
-   if(status!=='complete')return finish(null,Error(status==='no_data'?'未找到，请改写地址或地点':'高德服务不可用'+(result?.info?'（'+result.info+'）':'')))
+   if(status!=='complete')return finish(null,Error(status==='no_data'?'未找到，请改写地址或地点':'高德服务不可用'+(result?.info?' · '+result.info:'')))
    try{
     if(result.regeocode)return finish({status:1,regeocode:{formatted_address:result.regeocode.formattedAddress||''}})
     const geo=result.geocodes&&result.geocodes[0],walk=result.routes&&result.routes[0],plan=result.plans&&result.plans[0]
@@ -1961,14 +1961,14 @@ function mapFailed(reason){
  const hint=code?code+' · '+({
   INVALID_USER_SCODE:'安全码缺失或与 JS Key 不配套',
   INVALID_USER_DOMAIN:'当前域名不在白名单',
-  USERKEY_PLAT_NOMATCH:'Key 类型不对，请选 Web端（JS API）'
+  USERKEY_PLAT_NOMATCH:'Key 类型不对，请选 Web端 JS API'
  }[code]||'JS Key 无效或已删除')
  :reason==='timeout'?'complete超时 · 脚本已加载但图块未到，多为安全码/域名/CSP'+(blockedTiles||blockedScript?'，CSP 拦截 '+(blockedTiles||blockedScript):'')
  :/脚本加载失败|加载超时/.test(info)?blockedScript?'脚本加载失败-CSP拦截 '+blockedScript
    :/加载超时/.test(info)?'脚本加载超时':'脚本加载失败-网络异常或浏览器拦截'
  :blockedTiles?'图块加载失败-CSP拦截 '+blockedTiles
  :!securityCode?'缺少安全码 securityJsCode':'地图初始化或渲染失败，请核对配置与网络'
- baseDiagnostic='高德底图加载失败（'+(location.hostname||'本地文件')+'）'+hint+'，已切换剪纸地图'
+ baseDiagnostic='高德底图加载失败 · '+(location.hostname||'本地文件')+' · '+hint+'，已切换剪纸地图'
  if(!busy)message(baseDiagnostic,retryBase)
  redraw()
 }
@@ -2620,7 +2620,7 @@ function renderScene(){
   $('scene'+id[0].toUpperCase()+id.slice(1)).classList.toggle('choice',id===scene)
  }
  $('addressLabel').textContent=c.addressLabel
- $('address').placeholder=c.addressHint;$('old').placeholder=scene==='move'?'输入旧家地址（选填）':'输入另一家地址（选填）';document.querySelector('#guide span').textContent=scene==='move'?'第一次看房？':scene==='travel'?'第一次订酒店？':scene==='exam'?'考点短住？':'陪护住宿？'
+ $('address').placeholder=c.addressHint;$('old').placeholder=scene==='move'?'输入旧家地址，选填':'输入另一家地址，选填';document.querySelector('#guide span').textContent=scene==='move'?'第一次看房？':scene==='travel'?'第一次订酒店？':scene==='exam'?'考点短住？':'陪护住宿？'
  $('houses').textContent=c.houses;$('rank').textContent=scene==='move'?'比房':c.houses
  $('newRentLabel').textContent=c.price;$('oldRentLabel').textContent=c.otherPrice
  $('newRent').placeholder=scene==='move'?'元/月 · 选填':'元/晚 · 自己填，选填'
@@ -2772,7 +2772,7 @@ $('prefs').onclick=()=>{
 }
 $('settings').onclick=()=>{
  modal('地点设置')
- $('panel').innerHTML='<small>地图版本 '+mapVersion+'</small><label for="jsKey">高德 JS API Key</label><input type="password" id="jsKey" autocomplete="off" placeholder="服务平台选「Web端（JS API）」的 Key"><label for="securityCode">安全密钥 securityJsCode</label><input type="password" id="securityCode" autocomplete="off" placeholder="与上面 JS Key 配套，2021-12-02 后申请的必填"><label for="secret">高德 Web 服务 Key（可选）</label><input type="password" id="secret" autocomplete="off" placeholder="优先用于地点和步行查询"><div>默认加载高德南京示例。默认使用作品内置的高德 Key 打开即真地图；也可以填自己的 JS Key 与安全密钥覆盖（只存本机浏览器），清空保存即恢复默认。推演或比房会向高德发送地址、地点词和坐标。配置明文保存在本机，请使用可信设备。</div>'
+ $('panel').innerHTML='<small>地图版本 '+mapVersion+'</small><label for="jsKey">高德 JS API Key</label><input type="password" id="jsKey" autocomplete="off" placeholder="服务平台选「Web端 JS API」的 Key"><label for="securityCode">安全密钥 securityJsCode</label><input type="password" id="securityCode" autocomplete="off" placeholder="与上面 JS Key 配套，2021-12-02 后申请的必填"><label for="secret">高德 Web 服务 Key，选填</label><input type="password" id="secret" autocomplete="off" placeholder="优先用于地点和步行查询"><div>默认加载高德南京示例。默认使用内置的高德 Key。自己的 JS Key 和安全密钥只保存在本机浏览器。清空后保存可恢复默认。推演或比房会向高德发送地址、地点词和坐标。配置明文保存在本机，请使用可信设备。</div>'
  $('secret').value=key===defaultWebKey?'':key;$('jsKey').value=jsKey===defaultJSKey?'':jsKey;$('securityCode').value=jsKey===defaultJSKey?'':securityCode
  button('保存设置',()=>{
   const prev=[key,jsKey,securityCode].join('|')
@@ -2889,9 +2889,9 @@ function lateAnswer(){
  let text='会晚到：'+late.map(s=>dayTime(s.stop.minutes)+' '+s.stop.name+'晚'+s.late+'分钟').join('、')+'。'
  const fix=guard.stops.find(s=>s.fix)?.fix
  if(fix)text+='把'+fix.leg.a.name+'→'+fix.leg.b.name+'改成'+modes[fix.option.mode]+'约省'+fix.saved+'分钟'+(fix.slack<0?'，还差'+(-fix.slack)+'分钟，再缩短上一站停留':'，就能赶上')+'；'
- text+=late[0]===guard.stops[0]?'或者提前'+guard.maxLate+'分钟出门'+(guard.leave!=null?'（'+dayTime(guard.leave-guard.maxLate)+'前）':'')+'；':''
+ text+=late[0]===guard.stops[0]?'或者提前'+guard.maxLate+'分钟出门'+(guard.leave!=null?' · '+dayTime(guard.leave-guard.maxLate)+'前':'')+'；':''
  text+='也可以缩短上一站停留，或把这一站时刻往后挪'+guard.maxLate+'分钟。'
- if(!route.real)text+='（演示地点估算，填Key后按真路线算）'
+ if(!route.real)text+='这里用演示地点估算。填入 Key 可查询实际路线。'
  return text
 }
 function answerInBox(kind){
@@ -2958,11 +2958,11 @@ function editStation(n,onApply,onDelete,candidates){
  let picked=null
  $('panel').innerHTML='<div>地点、时间、停留都可以改，只改哪项就只动哪项；改完整天重新推演，可撤销。</div>'+
   '<label>改地点<input id="editPlace" maxlength="60" value="'+esc(n.namedPlace||n.place||'')+'" placeholder="如南京大学鼓楼校区图书馆"></label>'+
-  '<label>改时间（到达）<input id="editTime" type="time" value="'+esc(n.explicit?n.time||'':'')+'"'+(n.explicit?'':' placeholder="推测 '+(n.time||'')+'，不填按推测"')+'></label>'+
-  (n.explicit?'':'<div>到达时间是推测的（约 '+(n.time||'')+'），不填不会变成必须准点的预约；填了才按写明时间算。</div>')+
-  '<label>停留时长（分钟，选填）<input id="editStay" type="number" min="0" max="720" step="1" inputmode="numeric" value="'+esc(n.stay??'')+'"></label>'+
+  '<label>改到达时间<input id="editTime" type="time" value="'+esc(n.explicit?n.time||'':'')+'"'+(n.explicit?'':' placeholder="推测 '+(n.time||'')+'，不填按推测"')+'></label>'+
+  (n.explicit?'':'<div>预计 '+(n.time||'')+' 到达。留空按预计时间走，填入时间才检查能否准点。</div>')+
+  '<label>停留时长 · 分钟 · 选填<input id="editStay" type="number" min="0" max="720" step="1" inputmode="numeric" value="'+esc(n.stay??'')+'"></label>'+
   '<div id="editWarn" role="alert"></div>'+
-  '<label>原文（修改后优先按原文重新解析）<input id="editRaw" maxlength="80" value="'+esc(n.raw||'')+'"></label>'
+  '<label>原文，修改后按新内容识别<input id="editRaw" maxlength="80" value="'+esc(n.raw||'')+'"></label>'
  $('editPlace').oninput=()=>{if(picked&&$('editPlace').value.trim()!==picked.name)picked=null}
  if(candidates&&candidates.length>1){
   const box=document.createElement('details');box.className='trial'
@@ -3021,7 +3021,7 @@ function tags(){
     if(current[i]&&needs===current){panX=panY=0;const prevText=$('needs').value;const next=sortNeeds(current.map((a,j)=>j===i?{...a,...props}:a));pushHistory(prevText);syncNeedsText(next);closePanel();run(next);return}
     needs[i]={...n,...props};needs.sort((a,b)=>a.minutes-b.minutes)
     $('needs').value=needs.map(a=>a.raw?(a.stay&&!/待|停留|下班/.test(a.raw)?a.raw+'待'+a.stay+'分钟':a.raw):'').filter(Boolean).join('，')
-    current=needs;lastNeedsKey=needsKey($('needs').value);closePanel();change(false);tags();message('已改这一站，点推演看看')
+    current=needs;lastNeedsKey=needsKey($('needs').value);closePanel();change(false);tags();message('站点已保存，点推演看看')
    },()=>{
     if(current[i]&&needs===current){pushHistory();const next=current.filter((_,j)=>j!==i);syncNeedsText(next);closePanel();run(next);return}
     needs.splice(i,1);$('needs').value=needs.map(a=>a.raw?(a.stay&&!/待|停留|下班/.test(a.raw)?a.raw+'待'+a.stay+'分钟':a.raw):'').filter(Boolean).join('，')
@@ -3283,7 +3283,7 @@ function stopCard(id){
  const tier=analyzeTrajectory(route).scored.find(s=>s.id===id)
  const win=route.timing.windows.find(w=>w.to===n)
  const near=(route.surprises||[]).filter(s=>s.near.includes(n.name))
- $('panel').innerHTML='<div>'+img('station-'+n.kind)+' '+(kindLabel[n.kind]||'自定义站')+(tier?' · '+tier.tier+'站':'')+(n.freq!=null?' · '+(n.freqLabel||'每周'+n.freq+'次'):'')+(n.stay?' · 停留约'+n.stay+'分钟':'')+'</div><div>'+(n.skip?'已跳过':modes[route.legs[idx].mode]+' '+route.legs[idx].min+' 分钟（'+esc(route.legs[idx].why||'')+'）· '+route.legs[idx].length.toFixed(2)+' 公里'+(win?' · 衔接余量 '+(win.slack>=0?win.slack+' 分钟':'差 '+(-win.slack)+' 分钟'):'')+(near.length?'<br>沿途小惊喜：'+near.map(s=>esc(s.name)).join('、'):''))+'</div><div class="row" id="actions"></div>'
+ $('panel').innerHTML='<div>'+img('station-'+n.kind)+' '+(kindLabel[n.kind]||'自定义站')+(tier?' · '+tier.tier+'站':'')+(n.freq!=null?' · '+(n.freqLabel||'每周'+n.freq+'次'):'')+(n.stay?' · 停留约'+n.stay+'分钟':'')+'</div><div>'+(n.skip?'已跳过':modes[route.legs[idx].mode]+' '+route.legs[idx].min+' 分钟 · '+esc(route.legs[idx].why||'')+' · '+route.legs[idx].length.toFixed(2)+' 公里'+(win?' · 衔接余量 '+(win.slack>=0?win.slack+' 分钟':'差 '+(-win.slack)+' 分钟'):'')+(near.length?'<br>沿途小惊喜：'+near.map(s=>esc(s.name)).join('、'):''))+'</div><div class="row" id="actions"></div>'
  for(let [label,props] of [['照旧去',{skip:false,near:false}],['换近的',{near:true,skip:false,pinned:false,fixedLocation:null}],['跳过',{skip:true}]])button(label,()=>{panX=panY=0;modify(id,props)},$('actions'))
  if(route.real&&n.candidates&&n.candidates.length>1){
   const box=document.createElement('details');box.className='trial'
@@ -3317,7 +3317,7 @@ function difference(value,unit){
 function legModeDialog(leg){
  const from=leg.a===route.home?(scene==='move'?'新家':'住处'):leg.a.name,to=leg.b===route.home?(scene==='move'?'回家':'回住处'):leg.b.name
  modal(from+' → '+to+' 怎么走？')
- piece('当前推演：<b>'+modes[leg.mode]+' '+leg.min+' 分钟</b>（'+esc(leg.why||'')+'）。选一种，全天账单即时重算。','hero')
+ piece('当前推演：<b>'+modes[leg.mode]+' '+leg.min+' 分钟</b> · '+esc(leg.why||'')+'。选一种，全天账单即时重算。','hero')
  for(const o of leg.options){
   const b=button('',()=>{
    switchLeg(leg,o)
@@ -3340,24 +3340,24 @@ function switchLeg(leg,o){
 function guardCard(r){
  const {leave,stops}=timeGuard(r),{tight}=r.timing
  let html='<b>刚性时刻</b>'
- if(!stops.length)return piece(html+'<br>写上时刻（如8:30到公司）就能帮你盯晚到','traj')
- html+=' · 最晚 '+dayTime(leave)+' 出门到'+esc(stops[0].stop.name)+'（'+dayTime(stops[0].stop.minutes)+'）'
+ if(!stops.length)return piece(html+'<br>写上时刻就能看会不会迟到，比如「8:30到公司」','traj')
+ html+=' · 最晚 '+dayTime(leave)+' 出门到'+esc(stops[0].stop.name)+' · '+dayTime(stops[0].stop.minutes)
  if(!tight)return piece(html+(r.real?' · 推演估算':' · 演示地点估算'),'traj')
  const {from,start,end,available,elapsed,slack}=tight
  const chain=[from,...r.legs.slice(start,end).map(l=>l.b)]
  const label=n=>{
   const task=n.raw?.match(/下班|买菜|接孩子|接娃/)?.[0]
-  return esc(task?task+'（'+n.name+'）':n.name)
+  return esc(task?task+' · '+n.name:n.name)
  }
  const fix=stops.find(s=>s.fix)?.fix
  const margin=v=>v<0?'<b class="late">晚到'+(-v)+'分钟</b>':'余量'+v+'分钟'
  html+='<hr><b>最紧张衔接</b> · '+(r.real?'按路线与所选方式估算':'演示地点估算')+
-  '<br>'+chain.map(n=>(n.explicit?dayTime(n.minutes)+' ':'')+label(n)+(n!==tight.to&&n.stay?'（停'+n.stay+'分）':'')).join(' → ')+
+  '<br>'+chain.map(n=>(n.explicit?dayTime(n.minutes)+' ':'')+label(n)+(n!==tight.to&&n.stay?'，停'+n.stay+'分':'')).join(' → ')+
   '<br>可用'+available+'分钟，需'+elapsed+'分钟 · '+margin(slack)
  if(fix){
   const {leg,option:o,saved,extra}=fix
   html+='<hr><b>一步补救</b> · '+esc(leg.a.name)+' → '+esc(leg.b.name)+' 改为'+modes[o.mode]+
-   '（'+(o.source==='real'?'高德路线':o.source==='mixed'?'高德路线+估算':'估算')+'）'+
+   ' · '+(o.source==='real'?'高德路线':o.source==='mixed'?'高德路线+估算':'估算')+
    '<br>约省'+saved+'分钟'+(extra?'，约多花'+Number(extra.toFixed(2))+'元':'')+'，换后'+(fix.slack<0?'仍':'')+margin(fix.slack)
  }else if(slack<0)html+='<br>现有方式只换一段无法再省时间。'
  html+='<hr>窗口按起点准时到达计算。全天计入前面延误，'+
@@ -3390,7 +3390,7 @@ function rentCard(r,old,pair){
   '<div id="limitResult" aria-live="polite"></div>以上只比租金与出行时间。'+
   '<details class="trial decisions"><summary>住多久能抵回搬家费？</summary>'+
   '合计搬运、中介等一次性支出，不含可退押金。'+
-  '<label>不可退（元）<input id="moveCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="合计"></label>'+
+  '<label>不可退费用 · 元<input id="moveCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="合计"></label>'+
   '<label>住几个月<input id="stayMonths" type="number" min="1" step="1" inputmode="numeric"></label>'+
   '<button id="includeFare" aria-pressed="false">算上车费</button>'+
   '<div id="moveResult" aria-live="polite"></div>平常天气估算，时间按上方金额折算。未计房屋品质。重开账单后重填。</details>','traj')
@@ -3485,15 +3485,15 @@ function decisionTools(r,restore){
   '<div id="ripple" aria-live="polite"></div><button id="seeLeg">地图看原路线</button></details>':''
  piece(delay+'<details class="trial"><summary>一天车费封顶，怎么走最快？</summary>'+
   '当前约 '+base+' 元 · '+r.totalMin+' 分钟'+(r.timing.leave==null?'':' · 固定 '+dayTime(r.timing.leave)+' 出门')+
-  '<label>车费上限（元）<input type="number" min="0" step="0.1" inputmode="decimal" id="fareCap" placeholder="可填 0"></label>'+
+  '<label>车费上限 · 元<input type="number" min="0" step="0.1" inputmode="decimal" id="fareCap" placeholder="可填 0"></label>'+
   '<div id="fareResult" aria-live="polite"></div><button class="primary" id="takePlan" hidden>采用这组方式</button>'+
   '含回程，先比最大晚到，再比路上时间。可替换写明的方式，骑行按共享单车，不选自驾。费用粗估，未计优惠，采用后重新倒推出门时刻。</details>','traj decisions')
  piece('<details class="trial"><summary>今天这条路走不了，怎么办？</summary>'+
   '假如今天某种方式用不了，保持原来的出门时间，看看还能不能赶上。'+
   '<div class="row"><button data-planb="2">公交地铁坐不了</button><button data-planb="1r">下雨不想骑车</button><button data-planb="3">今天没车开</button></div>'+
-  '<div id="planBResult" aria-live="polite">点一种情况试算，只用已有路线，零新增查询。</div>'+
+  '<div id="planBResult" aria-live="polite">选一种情况，用已有路线试算。</div>'+
   '<button class="primary" id="takePlanB" hidden>采用备选</button>'+
-  '假设情景，基于已有路线和方式估算，不代表实时停运信息。'+(r.real?'':'演示地点，全部为估算。')+'</details>','traj decisions')
+  '按假设的停运情况和已有路线估算。'+(r.real?'':'演示地点，全部为估算。')+'</details>','traj decisions')
  document.querySelectorAll('[data-planb]').forEach(btn=>btn.onclick=()=>{
   const rain=btn.dataset.planb==='1r',banned=[parseInt(btn.dataset.planb)]
   const res=planB(r,banned,rain),out=$('planBResult'),takeB=$('takePlanB')
@@ -3506,7 +3506,7 @@ function decisionTools(r,restore){
    res.affected.map(i=>{const l=r.legs[i],o=res.choices[i]
     return (i+1)+' '+(l.a===r.home?(scene==='move'?'新家':'住处'):esc(l.a.name))+' → '+(l.b===r.home?(scene==='move'?'回家':'回住处'):esc(l.b.name))+'：'+modes[l.mode]+'改'+modes[o.mode]}).join('<br>')+
    '<br>其他行程保持不变。'
-  takeB.hidden=!res.changes;takeB.textContent=rain?'采用备选方式（雨天耗时为情景估算）':'采用备选'
+  takeB.hidden=!res.changes;takeB.textContent=rain?'采用备选方式 · 雨天估算':'采用备选'
   if(rain)out.innerHTML+='<br>采用只换出行方式，账单按今天实际天气重算；上面的雨天分钟是中雨情景估算。'
   takeB.onclick=()=>{
    const previous=r.legs.map(l=>({mode:l.mode,why:l.why}))
@@ -3551,7 +3551,7 @@ function decisionTools(r,restore){
   const when=r.timing.leave==null?'':p.late?' · 最多晚 '+p.late+' 分钟':' · 能准点'
   const floor=p.late?(p.minimum==null?'现有组合都赶不上':'准点至少约 '+p.minimum+' 元'):''
   result.innerHTML='<b>约 '+p.cost+' 元 · '+p.minutes+' 分钟'+when+'</b><br>'+
-   (floor?floor+'<br>':'')+p.choices.map((o,i)=>(i+1)+' '+modes[o.mode]+(o.source==='real'?'':'（估算）')).join(' → ')+
+   (floor?floor+'<br>':'')+p.choices.map((o,i)=>(i+1)+' '+modes[o.mode]+(o.source==='real'?'':'估算')).join(' → ')+
    '<br>'+source+' · '+(p.changes?'将改 '+p.changes+' 段':'已是当前走法')
   take.hidden=!p.changes
   take.onclick=()=>{
@@ -3567,7 +3567,7 @@ function decisionTools(r,restore){
     renderBillTags(r,oldRoute);redraw();if(!rehearsal)remember();showList(null,isUndo?null:undoFare)
    }
    undoFare=()=>{update(previous,true);message('已恢复刚才的出行方式')};update(p.choices)
-   message('已改 '+p.changes+' 段，全天约 '+p.minutes+' 分钟')
+   message('已调整 '+p.changes+' 段，全天约 '+p.minutes+' 分钟')
   }
  }
  cap.oninput()
@@ -3578,9 +3578,9 @@ function windowCard(r,old){
  const label=n=>dayTime(n.minutes)+' '+esc(n.raw?.match(/下班|接孩子|接娃/)?.[0]||n.name)
  piece('<details class="trial"><summary>同样的预算，哪家能多等几分钟？</summary>'+
   label(first.from)+' → '+label(first.to)+
-  '<label>平常最多花（元）<input id="windowCap" type="number" min="0" step="0.1" inputmode="decimal"></label>'+
+  '<label>平常最多花 · 元<input id="windowCap" type="number" min="0" step="0.1" inputmode="decimal"></label>'+
   '<div id="windowResult" aria-live="polite"></div>'+
-  '<label>至少多留（分钟）<input id="reserve" type="number" min="0" max="9999" step="1" inputmode="numeric"></label>'+
+  '<label>至少多留 · 分钟<input id="reserve" type="number" min="0" max="9999" step="1" inputmode="numeric"></label>'+
   '<div id="reserveResult" aria-live="polite"></div>'+
   (r.real?'路线与费用含估算，附近地点可能不同':'演示地点 · 全部为估算')+
   '。假设起点准时，保留停留，只算两次预约之间。可换写明的方式，骑行按共享单车，不选自驾。未核验车源和班次。</details>','traj decisions')
@@ -3626,7 +3626,7 @@ function pairedCard(r,old,pair){
   const {before,now,delta:diff,peak,estimated}=pair.trials[index]
   const template=index?r:old
   const hours=m=>Number((m/60).toFixed(2))
-  $('pairResult').innerHTML='<b>同走法 · '+delta(diff)+'</b><br>一年约 '+hours(before)+' 小时（旧） → '+hours(now)+' 小时（新）'+
+  $('pairResult').innerHTML='<b>同走法 · '+delta(diff)+'</b><br>旧家一年约 '+hours(before)+' 小时，换到新家约 '+hours(now)+' 小时'+
    '<br>'+template.legs.map(l=>modes[l.mode]).join(' → ')+(estimated?' · 含估算':' · 高德路线')+
    (peak?'<hr>年差最大 · 第 '+peak.index+' 段 '+peak.label+'<br>'+modes[peak.mode]+'单次旧 '+peak.before+' 分 → 新 '+peak.now+' 分<br>一年约 '+peak.days+' 次 · '+delta(peak.delta):'<br>各段用时相同')
   walk.hidden=!peak
@@ -3663,15 +3663,15 @@ function signingCard(onQuote){
  const rent0=rehearsal?pickup.newRent:state.newRent
  const card=piece('<details class="trial"><summary>签约当天，要准备多少钱？</summary>'+
   '<div>月租付得起，押一付三当天也要先拿出一大笔。押金是暂时占用，预付租金覆盖对应月份，不重复算进长期成本。</div>'+
-  '<label>月租（元）<input id="signRent" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(rent0||'')+'"></label>'+
+  '<label>月租 · 元<input id="signRent" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(rent0||'')+'"></label>'+
   '<div class="row"><button id="sign11" type="button">押一付一</button><button id="sign13" type="button">押一付三</button></div>'+
   '<label>押金几个月<input id="signDeposit" type="number" min="0" max="24" step="0.5" inputmode="decimal" value="'+esc(saved.deposit??1)+'"></label>'+
   '<label>先付几个月<input id="signPrepaid" type="number" min="0" max="24" step="1" inputmode="numeric" value="'+esc(saved.prepaid??3)+'"></label>'+
-  '<label>当天其他支出（元，选填）<input id="signOther" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(saved.other||'')+'" placeholder="中介、搬运等"></label>'+
-  '<label>手头可用（元，选填）<input id="signCash" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(saved.cash||'')+'"></label>'+
+  '<label>当天其他支出 · 元 · 选填<input id="signOther" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(saved.other||'')+'" placeholder="中介、搬运等"></label>'+
+  '<label>手头可用 · 元 · 选填<input id="signCash" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(saved.cash||'')+'"></label>'+
   '<div id="signResult" aria-live="polite"></div>'+
   '<details class="trial"><summary>涨租试算 · 第二年会不会翻盘</summary>'+
-  '<label>每年涨幅（%，按合同填）<input id="signGrowth" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="'+esc(saved.growth||'')+'" placeholder="如 5"></label>'+
+  '<label>每年涨幅，按合同填百分比<input id="signGrowth" type="number" min="0" max="100" step="0.5" inputmode="decimal" value="'+esc(saved.growth||'')+'" placeholder="如 5"></label>'+
   '<label>打算住几年<input id="signYears" type="number" min="1" max="10" step="1" inputmode="numeric" value="'+esc(saved.years||2)+'"></label>'+
   '<div id="growthResult" aria-live="polite"></div></details>'+
   '<details class="trial"><summary>签约前逐项确认 · 口头承诺写进合同</summary><div id="contractList"></div><div id="contractResult" aria-live="polite"></div></details>'+
@@ -3703,8 +3703,8 @@ function signingCard(onQuote){
   }
   const r=signingCash(v.signRent,v.signDeposit,v.signPrepaid,v.signOther,v.signCash)
   const g=v.signGrowth===''?null:rentGrowth(v.signRent,v.signGrowth,v.signYears)
-  $('growthResult').innerHTML=v.signGrowth===''? '填合同里写的涨幅；没写涨幅就留空，不替你猜。':g?'住 '+v.signYears+' 年租金共约 '+g.total+' 元，比不涨多付约 '+g.extra+' 元，最后一年月租约 '+g.lastMonthly+' 元。':'涨幅或年数填得不对。'
-  $('signResult').innerHTML=r?'<b>签约当天需准备约 '+r.total+' 元</b><br>押金 '+r.deposit+' 元（暂时占用）· 预付租金 '+r.prepaid+' 元'+(r.other?' · 其他 '+r.other+' 元':'')+(r.short==null?'<br>填手头可用，可看还差多少':r.short>0?'<br>还需准备 '+r.short+' 元':'<br>手头可用够覆盖这一笔'):'填月租后计算；押金与预付月数按合同改。'
+  $('growthResult').innerHTML=v.signGrowth===''? '填合同里写的涨幅；没写涨幅就留空。':g?'住 '+v.signYears+' 年租金共约 '+g.total+' 元，比不涨多付约 '+g.extra+' 元，最后一年月租约 '+g.lastMonthly+' 元。':'涨幅或年数填得不对。'
+  $('signResult').innerHTML=r?'<b>签约当天需准备约 '+r.total+' 元</b><br>押金 '+r.deposit+' 元，暂时占用· 预付租金 '+r.prepaid+' 元'+(r.other?' · 其他 '+r.other+' 元':'')+(r.short==null?'<br>填手头可用，可看还差多少':r.short>0?'<br>还需准备 '+r.short+' 元':'<br>手头可用够覆盖这一笔'):'填月租后计算；押金与预付月数按合同改。'
  }
  ids.forEach(id=>$(id).oninput=()=>update())
  $('sign11').onclick=()=>{$('signDeposit').value=1;$('signPrepaid').value=1;update()}
@@ -3735,18 +3735,18 @@ function showList(group,restore){
    const c=sceneOf(scene),t=tripTotals(state.newRent,state.nights,route.totalMin,travelCost(route).day)
    summary='<b>'+c.label+' · 每天在路上 '+route.totalMin+' 分钟</b><br>'+c.pain+
     '<br>'+(t.nights?c.unit+' '+t.nights+' 晚：若每天都这样走，路上约 '+t.roadMin+' 分钟':'填住几晚，算'+c.unit+'账')+
-    (t.lodging!=null?'<br>住宿 '+state.newRent+' 元/晚 × '+t.nights+' 晚 = '+t.lodging+' 元（自己填的价）':'<br>填每晚价，算住宿总价；不替你猜房价')+
+    (t.lodging!=null?'<br>住宿 '+state.newRent+' 元/晚 × '+t.nights+' 晚 = '+t.lodging+' 元':'<br>填每晚价，算住宿总价')+
     (t.fare!=null?'<br>交通费粗估约 '+t.fare+' 元'+(t.total!=null?' · 已知合计约 '+t.total+' 元':''):'')+
-    (oldRoute?'<hr>对比的另一家每天 '+oldRoute.totalMin+' 分钟，每天'+difference(route.totalMin-oldRoute.totalMin,'分钟')+(()=>{const ot=tripTotals(state.oldRent,state.nights,oldRoute.totalMin,travelCost(oldRoute).day);return ot.total!=null?'，'+c.unit+'已知合计约 '+ot.total+' 元（每晚 '+state.oldRent+' 元 × '+ot.nights+' 晚 + 交通粗估）':'，填另一家每晚价可比'+c.unit+'合计'})():'')+
+    (oldRoute?'<hr>对比的另一家每天 '+oldRoute.totalMin+' 分钟，每天'+difference(route.totalMin-oldRoute.totalMin,'分钟')+(()=>{const ot=tripTotals(state.oldRent,state.nights,oldRoute.totalMin,travelCost(oldRoute).day);return ot.total!=null?'，'+c.unit+'已知合计约 '+ot.total+' 元，每晚 '+state.oldRent+' 元 × '+ot.nights+' 晚 + 预估交通费':'，填另一家每晚价可比'+c.unit+'合计'})():'')+
     '<br>短住主要看这一张'+c.unit+'卡。'
   }
   piece(summary,'hero totals')
   const headline=piece('','traj')
   function refreshHeadline(){
    const guard=timeGuard(route),lines=[]
-   lines.push((route.weatherExtraMin>0?'今天在路上 ':'每天在路上 ')+route.totalMin+' 分钟'+(route.weatherExtraMin>0?'（平常约 '+route.baseTotalMin+' 分钟）':'')+((scene==='move'||rehearsal)||rehearsal?'，一年约 '+Math.round(annualTotals(route).hours)+' 小时（平常天气）':','+sceneOf(scene).unit+(validNights(state.nights)?' '+state.nights+' 晚若每天都这样走，路上约 '+route.totalMin*+state.nights+' 分钟':'先填晚数')))
+   lines.push((route.weatherExtraMin>0?'今天在路上 ':'每天在路上 ')+route.totalMin+' 分钟'+(route.weatherExtraMin>0?'，平常约 '+route.baseTotalMin+' 分钟':'')+((scene==='move'||rehearsal)||rehearsal?'，一年约 '+Math.round(annualTotals(route).hours)+' 小时，按平常天气算':','+sceneOf(scene).unit+(validNights(state.nights)?' '+state.nights+' 晚若每天都这样走，路上约 '+route.totalMin*+state.nights+' 分钟':'先填晚数')))
    lines.push(!guard.stops.length?'还没写到达时间，暂时无法判断能否准点':guard.maxLate?'写明时间的事最多会晚 '+guard.maxLate+' 分钟，先看一步补救':'写明时间的事都能赶上')
-   if(scene!=='move'&&!rehearsal){const t=tripTotals(state.newRent,state.nights,route.totalMin,travelCost(route).day);lines.push(t.total!=null?sceneOf(scene).unit+'已知合计约 '+t.total+' 元（住宿+交通粗估）':'填每晚价和晚数，算'+sceneOf(scene).unit+'已知合计；价格自己填，不猜房价')}
+   if(scene!=='move'&&!rehearsal){const t=tripTotals(state.newRent,state.nights,route.totalMin,travelCost(route).day);lines.push(t.total!=null?sceneOf(scene).unit+'已知合计约 '+t.total+' 元，含住宿和预估交通费':'填每晚价和晚数，算'+sceneOf(scene).unit+'已知合计')}
    else if(oldRoute&&validRent(state.oldRent)&&validRent(state.newRent)&&!rehearsal)lines.push('月租 '+(+state.newRent>+state.oldRent?'多 '+(+state.newRent-+state.oldRent)+' 元':+state.newRent<+state.oldRent?'少 '+(+state.oldRent-+state.newRent)+' 元':'一样')+'，签约当天要备多少钱在下面折叠里')
    else lines.push('签约当天要备多少钱、合同逐项确认，在下面折叠里')
    headline.innerHTML='<b>先看这三句</b><br>'+lines.map(esc).join('<br>')
@@ -3754,15 +3754,15 @@ function showList(group,restore){
   refreshHeadline()
   if(route.real&&route.home.formatted)piece('已定位到：'+esc(route.home.formatted)+'。不对就改地址里的区县或门牌再推演，同名小区别选错。','traj')
   const copyStatus=piece('','note')
-  button('复制结论给家人（含地址）',async()=>{
+  button('复制结论和地址给家人',async()=>{
    const cs=convenienceScore(route,prefs)
    const effScene=rehearsal?'move':scene,eff=sceneOf(effScene)
-   const lines=[eff.label+'结论'+(route.real?'':'（演示地点，待真实核实）'),eff.addressLabel.replace('？','')+'：'+(rehearsal?'接娃剧本示例':state.address),(route.weatherExtraMin>0?'今天在路上 ':'这一天在路上 ')+route.totalMin+' 分钟'+(route.weatherExtraMin>0?'（平常约 '+route.baseTotalMin+' 分钟'+(effScene==='move'?'，年账按平常天气':'，天气影响仅供当天参考')+'）':'')+'，'+(effScene==='move'?'一年约 '+Math.round(annualTotals(route).hours)+' 小时':eff.unit+(validNights(state.nights)?' '+state.nights+' 晚若每天都这样走，路上约 '+route.totalMin*+state.nights+' 分钟':'先填晚数')),'便捷分 '+cs.score+'（区间 '+modelDiagnostics(route,prefs).low+'–'+modelDiagnostics(route,prefs).high+'，'+personaProfile(prefs).label+'）']
-   if(effScene!=='move'){const t=tripTotals(state.newRent,state.nights,route.totalMin,travelCost(route).day);if(t.total!=null)lines.push(eff.unit+'已知合计约 '+t.total+' 元（每晚 '+state.newRent+' 元 × '+t.nights+' 晚 + 交通粗估，若每天都这样走）');const ot=oldRoute?tripTotals(state.oldRent,state.nights,oldRoute.totalMin,travelCost(oldRoute).day):null;if(ot&&ot.total!=null)lines.push('另一家'+eff.unit+'已知合计约 '+ot.total+' 元（每晚 '+state.oldRent+' 元 × '+ot.nights+' 晚 + 交通粗估）')}
+   const lines=[eff.label+'结论'+(route.real?'':' · 演示地点'),eff.addressLabel.replace('？','')+'：'+(rehearsal?'接娃剧本示例':state.address),(route.weatherExtraMin>0?'今天在路上 ':'这一天在路上 ')+route.totalMin+' 分钟'+(route.weatherExtraMin>0?'，平常约 '+route.baseTotalMin+' 分钟'+(effScene==='move'?'，年账按平常天气':'，天气影响只计当天'):'')+'，'+(effScene==='move'?'一年约 '+Math.round(annualTotals(route).hours)+' 小时':eff.unit+(validNights(state.nights)?' '+state.nights+' 晚若每天都这样走，路上约 '+route.totalMin*+state.nights+' 分钟':'先填晚数')),'便捷分 '+cs.score+'，估算区间 '+modelDiagnostics(route,prefs).low+'–'+modelDiagnostics(route,prefs).high+'，'+personaProfile(prefs).label]
+   if(effScene!=='move'){const t=tripTotals(state.newRent,state.nights,route.totalMin,travelCost(route).day);if(t.total!=null)lines.push(eff.unit+'已知合计约 '+t.total+' 元，每晚 '+state.newRent+' 元 × '+t.nights+' 晚 + 按每天走同一路线估算的交通费');const ot=oldRoute?tripTotals(state.oldRent,state.nights,oldRoute.totalMin,travelCost(oldRoute).day):null;if(ot&&ot.total!=null)lines.push('另一家'+eff.unit+'已知合计约 '+ot.total+' 元，每晚 '+state.oldRent+' 元 × '+ot.nights+' 晚 + 预估交通费')}
    if(oldRoute)lines.push((effScene==='move'?'比旧家':'比另一家')+'：每天'+difference(route.totalMin-oldRoute.totalMin,'分钟')+(effScene==='move'?'，一年'+difference(annualTotals(route).hours-annualTotals(oldRoute).hours,'小时'):''))
    if(route.timing.leave!=null)lines.push('赶首个预约最晚 '+dayTime(route.timing.leave)+' 出门')
    lines.push('你们觉得这套行不行？')
-   copyStatus.textContent=await copyText(lines.join('\n'))?'已复制，粘贴发给家人就行（含地址）':'复制没成功，长按选中这段：'+lines.join('；')
+   copyStatus.textContent=await copyText(lines.join('\n'))?'已复制结论和地址，可以发给家人了':'复制没成功，长按选中这段：'+lines.join('；')
   })
   guardCard(route)
   let refreshRent
@@ -3781,32 +3781,32 @@ function showList(group,restore){
     (w.winddirection||w.windpower?'<br>'+esc(w.winddirection||'')+'风'+(w.windpower?' '+esc(w.windpower)+'级':'')+(w.humidity?' · 湿度 '+esc(w.humidity)+'%':''):'')+
     '<br>'+esc(weatherAdvice(route))+
     '<br>耗时增加估算：步行多约 '+pct(0)+'%、骑行多约 '+pct(1)+'%、公交地铁多约 '+pct(2)+'%、驾车多约 '+pct(3)+'%、打车多约 '+pct(4)+'%'+
-    '<br>天气来自高德实况'+(w.reporttime?'（'+esc(w.reporttime)+'）':'')+'，耗时系数是经验估算，不是实测；只算今天，'+((scene==='move'||rehearsal)?'年账单按平常天气':'短住账按这一天')+'。','traj weatherCard')
+    '<br>天气来自高德实况'+(w.reporttime?' · '+esc(w.reporttime):'')+'，按经验估算今天的天气影响。'+((scene==='move'||rehearsal)?'年账单按平常天气':'短住账按这一天')+'。','traj weatherCard')
   }else if(route.real)piece('今天天气没查到，这趟按平常速度估算。','traj weatherCard')
   const traj=analyzeTrajectory(route)
   if(traj.axis){
-   let t='<b>你的日常轨迹</b><br>主轴锚点：'+esc(traj.axis.name)+'（'+traj.axis.tier+'站'+(traj.axis.explicit?'，'+traj.axis.time+' 要到':'')+'）'
+   let t='<b>你的日常轨迹</b><br>主轴锚点：'+esc(traj.axis.name)+' · '+traj.axis.tier+'站'+(traj.axis.explicit?'，'+traj.axis.time+' 要到':'')
    if(traj.leave)t+='<br>建议 '+traj.leave+' 前出门'
    if(traj.frequent.length)t+='<br>高频节点：'+traj.frequent.map(s=>esc(s.name)+' '+(s.freqLabel||'每周'+s.freq+'次')).join('、')
    if(traj.peak)t+='<br>路上最忙的时段：'+traj.peak.name+'，约 '+traj.peak.min+' 分钟在路上'
    if(traj.homeBy)t+='<br>这一天约 '+traj.homeBy+' '+((scene==='move'||rehearsal)?'到家':'回住处')+(traj.spanMin?'，从出门到回家跨 '+Math.floor(traj.spanMin/60)+' 小时'+(traj.spanMin%60?' '+traj.spanMin%60+' 分':''):'')+'，其中路上 '+route.totalMin+' 分钟'+(traj.stayMin?'、站内停留约 '+traj.stayMin+' 分钟':'')
    if(traj.weekMin&&(scene==='move'||rehearsal))t+='<br>按这个节奏，每周约 '+Math.floor(traj.weekMin/60)+' 小时'+(traj.weekMin%60?' '+traj.weekMin%60+' 分':'')+' 在路上'
    if(traj.gap)t+='<br>最长空档：'+esc(traj.gap.after)+' 之后、'+esc(traj.gap.before)+' 之前有约 '+traj.gap.min+' 分钟，可以顺路办件事'
-   t+='<br>重点路线：'+traj.keyLegs.slice(0,2).map(l=>esc(l.from)+' → '+esc(l.to)+' '+l.min+' 分钟（占全天 '+l.share+'%）').join('；')
-   t+='<br>站点分级：'+traj.scored.map(s=>esc(s.name)+'·'+s.tier+(s.tier==='重点'&&s.reasons&&s.reasons.length?'（'+s.reasons.join('、')+'）':'')).join('　')
+   t+='<br>重点路线：'+traj.keyLegs.slice(0,2).map(l=>esc(l.from)+' → '+esc(l.to)+' '+l.min+' 分钟，占全天 '+l.share+'%').join('；')
+   t+='<br>站点分级：'+traj.scored.map(s=>esc(s.name)+'·'+s.tier+(s.tier==='重点'&&s.reasons&&s.reasons.length?' · '+s.reasons.join('、'):'')).join('　')
    piece(t,'traj')
   }
   if(route.legs.length){
    const cs=convenienceScore(route,prefs,{trip:scene==='move'||rehearsal?null:state}),scenes=weatherScenarios(route),prof=personaProfile(prefs),diag=modelDiagnostics(route,prefs)
-   piece('<b>便捷分 '+cs.score+' / 100</b>（区间 '+diag.low+'–'+diag.high+'，按「'+esc(prof.label)+'」的性格算，同一日常横向比较用）<br>'+
-    '模型诊断：真实路线依据约占 '+Math.round(diag.realShare*100)+'%，估算耗时占比越高区间通常越宽；权重扰动下分数约 '+diag.sensLow+'–'+diag.sensHigh+'<br>'+
+   piece('<b>便捷分 '+cs.score+' / 100</b>，估算区间 '+diag.low+'–'+diag.high+'。按「'+esc(prof.label)+'」的偏好比较同一日常。<br>'+
+    '真实路线约占 '+Math.round(diag.realShare*100)+'%，。估算用时占比越高，区间通常越宽。调整权重后约 '+diag.sensLow+'–'+diag.sensHigh+'<br>'+
     '性格权重：'+personaDims.map(([k,label])=>label+prof.prefs[k]).join(' · ')+'<br>'+
-    cs.parts.map(p=>esc(p[0])+(p[1]?'（'+(p[1]>0?'+':'')+p[1]+'）':'')).join('<br>')+
+    cs.parts.map(p=>esc(p[0])+(p[1]?' '+(p[1]>0?'+':'')+p[1]:'')).join('<br>')+
     '<br><b>按你的性格看这条路</b><br>'+cs.persona.tips.map(t=>esc(t)).join('<br>')+
-    '<details class="trial"><summary>查看逐段耗时与计分依据</summary>因素分解：'+costBreakdown(route).map(c=>esc(c.from)+'→'+esc(c.to)+' 平常'+c.base+'分'+(c.weatherExtra?' +天气'+c.weatherExtra+'分':'')+'（占'+c.share+'%）').join('；')+
-    '<br>每段方式推演：'+esc(mixedSummary(route,prefs).label)+'，出行花费粗估约 '+mixedSummary(route,prefs).cost+' 元/天（逐段按距离、天气、性格选最可能的方式，详细账单里可改每段）'+
-    '<br>模型：每段耗时＝平常耗时×天气系数（≥1），降水/温度/风力取最大值不叠乘，避免同一天气重复扣分；方式效用中耗时与花费系数之比给出隐含时间价值，当前约 '+diag.vot.perMin.toFixed(2)+' 元/分钟（约 '+Math.round(diag.vot.perHour)+' 元/小时），即为省一分钟愿意多付的等价金额。'+
-    '<br>计分上限：全天耗时扣分封顶 50、最长段占比扣分随超出 40% 的部分计、赶不上扣约 25、天气扣分封顶 12、性格契合加分封顶 18；区间半宽＝2＋10×（1－真实依据占比），封顶 12，是启发式不确定带，不是统计置信区间。敏感性把简便权重 ±1、扣分与加分系数 ±20% 重算。系数为先验校准、未经用户实验拟合。点「性格偏好」换一种人，分和建议都会变。</details>','traj modelCard')
+    '<details class="trial"><summary>查看逐段耗时与计分依据</summary>各段用时：'+costBreakdown(route).map(c=>esc(c.from)+'→'+esc(c.to)+' 平常'+c.base+'分'+(c.weatherExtra?' +天气'+c.weatherExtra+'分':'')+'，占'+c.share+'%').join('；')+
+    '<br>各段走法：'+esc(mixedSummary(route,prefs).label)+'，交通费约 '+mixedSummary(route,prefs).cost+' 元/天。每段按距离、天气和偏好选出行方式，可在详细账单里改。'+
+    '<br>模型：每段耗时＝平常耗时×天气系数。系数至少为 1，取降水、温度、风力三项中的最大值。耗时与花费系数之比是隐含时间价值，约 '+diag.vot.perMin.toFixed(2)+' 元/分钟，约 '+Math.round(diag.vot.perHour)+' 元/小时。'+
+    '<br>计分上限：全天耗时扣分封顶 50、最长段占比扣分随超出 40% 的部分计、赶不上扣约 25、天气扣分封顶 12、性格契合加分封顶 18；区间半宽＝2＋10×（1－真实依据占比），上限 12。这个区间按路线依据估算。简便权重调整 ±1、加减分系数调整 ±20% 后重算分数。系数采用预设值。</details>','traj modelCard')
    weatherTrial(scenes)
   }
   if(route.legs.length){
@@ -3821,7 +3821,7 @@ function showList(group,restore){
    tl+='</div>'+(timed?'<div class="tlScale"><span>'+dayTime(sched[0].start)+' 出门</span><span>'+dayTime(sched.at(-1).end)+' '+((scene==='move'||rehearsal)?'到家':'回住处')+'</span></div>':'<div class="tlScale"><span>写上时刻，这里会标出出门和回来时间</span></div>')
    piece(tl,'traj timelineCard')
   }
-  piece((route.real?'真实地点':'演示地点')+' · '+travelLabel(route)+' · 这是'+sceneOf(rehearsal?'move':scene).day[(route.dayType||inferDayType(state.needs,dayType))==='周末'?1:0]+'日常'+((scene==='move'||rehearsal)?'；写明频次优先（每周n次按n×52），未写按日常类型（工作日260天、周末104天），含回程。':'，含回住处。')+(oldRoute?'':(scene==='move'||rehearsal)?'填写旧家地址可对比两地。':'填写另一家地址可对比两处。'))
+  piece((route.real?'真实地点':'演示地点')+' · '+travelLabel(route)+' · 这是'+sceneOf(rehearsal?'move':scene).day[(route.dayType||inferDayType(state.needs,dayType))==='周末'?1:0]+'日常'+((scene==='move'||rehearsal)?'；年账含回程。每周 n 次按 n×52 算。未填频次时按工作日260天、周末104天算。':'，含回住处。')+(oldRoute?'':(scene==='move'||rehearsal)?'填写旧家地址可对比两地。':'填写另一家地址可对比两处。'))
   piece('<b>逐站明细</b> · 点站名可换站或跳过<br>绕路上限＝经本站的两段路程减去前后站直线距离。实际少走的路可能更短，各站上限不可相加。')
  }
  for(let n of group||route.stops){
@@ -3838,21 +3838,21 @@ function showList(group,restore){
   const win=route.timing.windows.find(w=>w.to===n)
   const tier=analyzeTrajectory(route).scored.find(s=>s.id===n.id)
   piece('从'+(leg.a===route.home?((scene==='move'||rehearsal)?'新家':'住处'):esc(leg.a.name))+'出发'+(tier?' · '+tier.tier+'站':'')+(n.freq!=null?' · '+(n.freqLabel||'每周'+n.freq+'次'):'')+(n.stay?' · 停留约'+n.stay+'分钟':'')+
-   '<br><b>'+kmText(leg.length)+' · '+leg.min+' 分钟</b>（占全天 '+share+'%，走到这里累计 '+cumMin+' 分钟）'+
+   '<br><b>'+kmText(leg.length)+' · '+leg.min+' 分钟</b>，占全天 '+share+'%，走到这里累计 '+cumMin+' 分钟'+
    '<br>距'+((scene==='move'||rehearsal)?'家':'住处')+'直线 '+kmText(info.kmFromHome)+' · 绕路上限 '+kmText(info.savedUpperKm)+
    ((leg.min>(leg.baseMin??leg.min))?'<br>天气影响：平常约 '+leg.baseMin+' 分钟，今天多约 '+(leg.min-leg.baseMin)+' 分钟':'')+
    ((scene==='move'||rehearsal)?'<br>这一段一年约 '+Math.round((leg.baseMin??leg.min)*legDays(leg)/60)+' 小时 · '+kmText(leg.length*legDays(leg))+' · '+modes[leg.mode]:'<br>这一段'+sceneOf(scene).unit+(validNights(state.nights)?'若每天都这样走约 '+leg.min*+state.nights+' 分钟':'先填晚数')+' · '+modes[leg.mode])+
    (win?'<br>衔接余量 '+(win.slack>=0?win.slack+' 分钟':'差 '+(-win.slack)+' 分钟，可能赶不上'):'')+
-   (old?'<br>'+((scene==='move'||rehearsal)?'旧家':'另一家')+'方案此段 '+kmText(old.length)+' · '+old.min+' 分钟（'+difference(leg.min-old.min,'分钟')+'）':'')+
-   '<br>这一段推演：<b>'+modes[leg.mode]+' '+leg.min+' 分钟</b>（'+esc(leg.why||'')+'，'+esc(leg.options[leg.mode].note)+'）'+
+   (old?'<br>'+((scene==='move'||rehearsal)?'旧家':'另一家')+'方案此段 '+kmText(old.length)+' · '+old.min+' 分钟 · '+difference(leg.min-old.min,'分钟'):'')+
+   '<br>这一段推演：<b>'+modes[leg.mode]+' '+leg.min+' 分钟</b> · '+esc(leg.why||'')+'，'+esc(leg.options[leg.mode].note)+
    '<br>其他方式：'+leg.options.filter(o=>o.mode!==leg.mode).map(o=>o.label+' '+o.min+'分'+(o.source==='real'?'·高德':o.source==='mixed'?'·高德+估算':'·估算')).join('、'),'legData',card)
   button('改这一段的方式',()=>legModeDialog(leg),card,'changeMode')
  }
  const back=route.legs.at(-1),prev=oldRoute?.legs.at(-1)
  if(!group&&back){
   const card=piece('','legCard')
-  button(((scene==='move'||rehearsal)?'回家':'回住处')+' · '+modes[back.mode]+' · '+kmText(back.length)+' · '+back.min+' 分钟'+(prev?'（'+((scene==='move'||rehearsal)?'旧家':'另一家')+' '+kmText(prev.length)+' · '+prev.min+' 分钟）':''),()=>{closePanel();jump(1)},card)
-  piece('这一段推演：<b>'+modes[back.mode]+' '+back.min+' 分钟</b>（'+esc(back.why||'')+'，'+esc(back.options[back.mode].note)+'）'+
+  button(((scene==='move'||rehearsal)?'回家':'回住处')+' · '+modes[back.mode]+' · '+kmText(back.length)+' · '+back.min+' 分钟'+(prev?' · '+((scene==='move'||rehearsal)?'旧家':'另一家')+' '+kmText(prev.length)+' · '+prev.min+' 分钟':''),()=>{closePanel();jump(1)},card)
+  piece('这一段推演：<b>'+modes[back.mode]+' '+back.min+' 分钟</b> · '+esc(back.why||'')+'，'+esc(back.options[back.mode].note)+
    '<br>其他方式：'+back.options.filter(o=>o.mode!==back.mode).map(o=>o.label+' '+o.min+'分'+(o.source==='real'?'·高德':o.source==='mixed'?'·高德+估算':'·估算')).join('、'),'legData',card)
   button('改这一段的方式',()=>legModeDialog(back),card,'changeMode')
  }
@@ -4013,9 +4013,9 @@ modes.forEach((m,i)=>{
 setTravel(travel)
 function guide(){
  save('guide',true);$('guide').hidden=true;modal('先把日子过一遍')
- piece(img('home-new')+'<b>住哪儿？先把日子过一遍</b><br>搬家、旅游选酒店、考点短住、陪护住宿，表单顶部切换场景，同一套推演。','hero')
- piece('① 用一句话说说日常：几点、去哪、每周几次、待多久都可以写，点小标改站点。<br>② 选出行方式和性格偏好（简便、浪漫、有趣、省钱、安静、健康、绿色、探索），点黄色按钮出发，地图按地点类型贴图标，红/绿/奶油图钉是重点/日常/顺路站。<br>③ 点地图上的站换一家店，打开详细账单看轨迹主轴、重点路线、按你的性格算的契合分和沿途小惊喜。')
- piece('打开即加载南京示例和高德底图。接娃剧本使用演示地点，普通推演在无配置或查询失败时也会标明演示。每段会比较步行、骑行、公交地铁、驾车、打车，真实高德路线优先，推演最可能的方式，全天混合；账单里可逐段改。')
+ piece(img('home-new')+'<b>住哪儿？先把日子过一遍</b><br>在表单顶部选场景，搬家、旅游选酒店、考点短住和陪护住宿都能试。','hero')
+ piece('写下几点去哪儿、每周去几次、待多久。点小标能改站点。<br>选好出行方式和性格偏好，点黄色按钮出发。红色图钉是重点站，绿色是日常站，奶油色是顺路站。<br>点地图上的站可以换店。详细账单里能看路线、契合分和沿途小惊喜。')
+ piece('打开页面就能试走南京示例。接娃剧本用演示地点。地图未配置或查询失败时，页面也会标出「演示」。<br>每段优先用高德路线，比较步行、骑行、公交地铁、驾车和打车。你可以在账单里逐段换走法。')
  button('试演接娃 · 下班买菜还来得及吗？',()=>{closePanel();startStory()},panel,'primary')
  button('试走示例',()=>{closePanel();loadPlan({...defaults,scene:'move',dayType:'工作日'},0)},panel,'primary')
  button('填写自己的地址',()=>{closePanel();$('edit').click();$('address').select()})
@@ -4127,22 +4127,22 @@ function compareHomes(){
      r.monthly=monthlyKnown(r.rent,travelCost(r).year,n.otherMonthly)
      r.trip=tripTotals(r.rent,state.nights,r.totalMin,travelCost(r).day)
      r.viewing=viewingSummary(n.checks)
-     if(!r.real&&r.verdict.status==='pass'){r.verdict.status='pending';r.verdict.pending.push('演示地点，待真实核实')}
+     if(!r.real&&r.verdict.status==='pass'){r.verdict.status='pending';r.verdict.pending.push('演示地点')}
     }
    }
    function editNote(r,onTime){
     const n=noteOf(r)
     modal(scene==='move'?'看房记录':'住处记录')
-    piece('<b>'+esc(r.address)+'</b><br>地图没走的几分钟补在这里：等电梯、门禁、出小区。只补路线没算到的，原始路线不变。','hero')
-    piece('<label>'+sceneOf(scene).price+'（元，选填）<input id="noteRent" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(r.address===base?state.newRent:(n.rent??''))+'"></label>'+
-     '<label>出门额外用（分钟）<input id="noteOut" type="number" min="0" max="120" step="1" inputmode="numeric" value="'+esc(n.extraOut||'')+'" placeholder="如等电梯 6"></label>'+
-     '<label>'+(scene==='move'?'回家':'回住处')+'额外用（分钟）<input id="noteBack" type="number" min="0" max="120" step="1" inputmode="numeric" value="'+esc(n.extraBack||'')+'"></label>'+
+    piece('<b>'+esc(r.address)+'</b><br>填入路线以外的用时，比如等电梯、过门禁、走出小区。','hero')
+    piece('<label>'+sceneOf(scene).price+' · 元 · 选填<input id="noteRent" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(r.address===base?state.newRent:(n.rent??''))+'"></label>'+
+     '<label>出门额外用时 · 分钟<input id="noteOut" type="number" min="0" max="120" step="1" inputmode="numeric" value="'+esc(n.extraOut||'')+'" placeholder="如等电梯 6"></label>'+
+     '<label>'+(scene==='move'?'回家':'回住处')+'额外用时 · 分钟<input id="noteBack" type="number" min="0" max="120" step="1" inputmode="numeric" value="'+esc(n.extraBack||'')+'"></label>'+
      '<label><input id="noteVeto" type="checkbox" '+(n.veto?'checked':'')+'> 有不能接受的地方</label>'+
      '<input id="noteVetoText" maxlength="40" aria-label="不能接受的原因" placeholder="'+(scene==='move'?'如卧室临街太吵、学位还没核实':'如临街太吵、退房时间不合适')+'" value="'+esc(n.vetoNote||'')+'">'+
-     (scene==='move'?'<label>其他每月固定支出（元，没有填 0）<input id="noteOther" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(n.otherMonthly??'')+'" placeholder="物业/停车等，没有填 0"></label>':'')+
-     '<b>'+(scene==='move'?'看房':'现场')+'核实（地图看不出的）</b>'+
+     (scene==='move'?'<label>其他每月固定支出 · 元 · 无支出填 0<input id="noteOther" type="number" min="0" step="0.01" inputmode="decimal" value="'+esc(n.otherMonthly??'')+'" placeholder="物业/停车等，没有填 0"></label>':'')+
+     '<b>'+(scene==='move'?'看房':'现场')+'核实清单</b>'+
      viewingItems.map(([name,hint])=>'<label>'+name+' · '+hint+'<select id="check-'+name+'" aria-label="'+name+'核实结果"><option value="">未核实</option><option value="ok"'+(n.checks?.[name]==='ok'?' selected':'')+'>可接受</option><option value="concern"'+(n.checks?.[name]==='concern'?' selected':'')+'>有顾虑</option></select></label>').join('')+
-     '<input id="noteRemark" maxlength="60" aria-label="现场备注" placeholder="备注（只存本机，不上传）" value="'+esc(n.remark||'')+'">')
+     '<input id="noteRemark" maxlength="60" aria-label="现场备注" placeholder="备注只存本机" value="'+esc(n.remark||'')+'">')
     const noteWarn=piece('','warn');noteWarn.setAttribute('role','alert')
     button('保存'+(scene==='move'?'看房':'住处')+'记录',()=>{
      const rv=$('noteRent').value,ov=$('noteOut').value,bv=$('noteBack').value,oth=scene==='move'?$('noteOther').value:(n.otherMonthly??'')
@@ -4165,22 +4165,22 @@ function compareHomes(){
     const ordered0=hasLimits?rankVerdicts(result):rankHomes(result,onTime),top=ordered0[0]
     const decisionItem=r=>({address:r.address,verdict:r.verdict,fitScore:r.fitScore,rent:r.rent})
     let decision=homeDecision(result.map(decisionItem),ordered0.map(decisionItem),{price:sceneOf(scene).price,current:scene==='move'?'当前房源':'当前住处',limit:scene==='move'?'选房底线':'住宿底线'})
-    if(!result[0].real)decision={...decision,headline:'演示地点，排序仅作示意：'+decision.headline,detail:decision.detail+' 演示地点待真实核实，不作真实推荐。'}
+    if(!result[0].real)decision={...decision,headline:'演示地点排序示例：'+decision.headline,detail:decision.detail+' 填入实际地址后可比较真实路线。'}
     const complete=result.filter(r=>r.monthly.total!=null)
-    const monthlyLine=complete.length===result.length&&result.length>1?(()=>{const cheap=[...complete].sort((a,b)=>a.monthly.total-b.monthly.total)[0];return '每月已知成本最低：'+esc(cheap.address)+' 约 '+cheap.monthly.total+' 元（月租+车费粗估+其他固定，押金不算）。'})()
-     :top.monthly.total!=null?'先看这套每月已知约 '+top.monthly.total+' 元（月租 '+top.monthly.rent+' + 车费粗估 '+top.monthly.fareMonthly+' + 其他固定 '+top.monthly.other+'，押金不算）；其他房源每月账还差：'+result.filter(r=>r.monthly.total==null).map(r=>esc(r.address)+'缺'+r.monthly.missing.join('/')).join('；')+'。'
-     :'每月总账还不能比：'+result.filter(r=>r.monthly.total==null).map(r=>esc(r.address)+'缺'+r.monthly.missing.join('/')).join('；')+'。缺项不当零，补齐再比。'
-    const sceneLine=scene==='move'?monthlyLine:(()=>{const done=result.filter(r=>r.trip.total!=null);return done.length===result.length&&result.length>1?sceneOf(scene).unit+'已知合计最低：'+esc([...done].sort((a,b)=>a.trip.total-b.trip.total)[0].address)+' 约 '+[...done].sort((a,b)=>a.trip.total-b.trip.total)[0].trip.total+' 元（每晚价×'+state.nights+'晚+交通粗估，若每天都这样走，价格自己填）。':'每家都填每晚价和晚数后比'+sceneOf(scene).unit+'合计；缺价不当零，不猜房价。'})()
+    const monthlyLine=complete.length===result.length&&result.length>1?(()=>{const cheap=[...complete].sort((a,b)=>a.monthly.total-b.monthly.total)[0];return '每月已知成本最低：'+esc(cheap.address)+' 约 '+cheap.monthly.total+' 元，含月租、预估车费和其他固定支出。押金另计。'})()
+     :top.monthly.total!=null?'这套每月已知支出约 '+top.monthly.total+' 元，月租 '+top.monthly.rent+' + 车费粗估 '+top.monthly.fareMonthly+' + 其他固定 '+top.monthly.other+'。押金另计。其他房源每月账还差：'+result.filter(r=>r.monthly.total==null).map(r=>esc(r.address)+'缺'+r.monthly.missing.join('/')).join('；')+'。'
+     :'每月账单还缺这些信息：'+result.filter(r=>r.monthly.total==null).map(r=>esc(r.address)+'缺'+r.monthly.missing.join('/')).join('；')+'。补齐后再比较。'
+    const sceneLine=scene==='move'?monthlyLine:(()=>{const done=result.filter(r=>r.trip.total!=null);return done.length===result.length&&result.length>1?sceneOf(scene).unit+'已知合计最低：'+esc([...done].sort((a,b)=>a.trip.total-b.trip.total)[0].address)+' 约 '+[...done].sort((a,b)=>a.trip.total-b.trip.total)[0].trip.total+' 元，每晚价×'+state.nights+'晚，加上每天走同一路线的预估交通费。':'每家都填每晚价和晚数后比'+sceneOf(scene).unit+'合计。'})()
     piece('<b>'+esc(decision.headline)+'</b><br>'+esc(decision.detail)+'<br>'+
-     '<b>进入下一轮前</b>：'+esc(top.address)+' '+(scene==='move'?'看房':'现场')+'待核实 '+top.viewing.pending.length+'/'+top.viewing.total+' 项'+(top.viewing.pending.length?'（'+top.viewing.pending.join('、')+'）':'')+(top.viewing.worries.length?'，有顾虑：'+top.viewing.worries.join('、'):'')+'。<br>'+sceneLine+'<br>'+
-     (result[0].real?'真实地点':'演示地点，待真实核实')+' · 沿用日常重新选方式 · '+(hasLimits?result.length+' 套里，'+passCount+' 套符合你的底线':onTime?'先比最大晚到，再比契合分':'按「'+personaProfile(prefs).label+'」契合分排序')+
+     '<b>选定住处前</b>：'+esc(top.address)+' '+(scene==='move'?'看房':'现场')+'待核实 '+top.viewing.pending.length+'/'+top.viewing.total+' 项'+(top.viewing.pending.length?'：'+top.viewing.pending.join('、'):'')+(top.viewing.worries.length?'，有顾虑：'+top.viewing.worries.join('、'):'')+'。<br>'+sceneLine+'<br>'+
+     (result[0].real?'真实地点':'演示地点')+' · 沿用日常重新选方式 · '+(hasLimits?result.length+' 套里，'+passCount+' 套符合你的底线':onTime?'先比最大晚到，再比契合分':'按「'+personaProfile(prefs).label+'」契合分排序')+
      (departure==null?'':'<br>统一按'+(scene==='move'?'当前房源':'当前住处')+'首个预约倒推，'+dayTime(departure)+' 出门，晚到为估算'),'hero')
     const fold=piece('<details class="trial" '+(hasLimits?'open':'')+'><summary>'+(scene==='move'?'我的选房底线':'我的住宿底线')+' · 硬条件先筛</summary>'+
-     '<label>'+sceneOf(scene).price+'最多（元，选填）<input id="limitBudget" type="number" min="0" step="1" inputmode="numeric" value="'+esc(limits.budget||'')+'"></label>'+
-     '<label>最早愿意几点出门（选填）<input id="limitEarliest" type="time" value="'+(limits.earliest==null?'':clock(limits.earliest))+'"></label>'+
-     '<label>全天在路上最多（分钟，选填）<input id="limitRoad" type="number" min="0" step="1" inputmode="numeric" value="'+esc(limits.maxRoad||'')+'"></label>'+
+     '<label>'+sceneOf(scene).price+'最多 · 元 · 选填<input id="limitBudget" type="number" min="0" step="1" inputmode="numeric" value="'+esc(limits.budget||'')+'"></label>'+
+     '<label>最早出门时间 · 选填<input id="limitEarliest" type="time" value="'+(limits.earliest==null?'':clock(limits.earliest))+'"></label>'+
+     '<label>路上用时上限 · 分钟 · 选填<input id="limitRoad" type="number" min="0" step="1" inputmode="numeric" value="'+esc(limits.maxRoad||'')+'"></label>'+
      '<label><input id="limitOnTime" type="checkbox" '+(limits.mustOnTime?'checked':'')+'> 写明时间的事都要赶上</label>'+
-     '<div>只填你在乎的；没填价格的会标待确认，不当零元。改底线只在本机重排，零新增查询。</div></details>','traj')
+     '<div>只填你在乎的条件。缺价格的住处会标为待补充。修改底线后在本机重新排序。</div></details>','traj')
     const limitWarn=piece('','warn');limitWarn.setAttribute('role','alert')
     const applyLimits=()=>{
      const bv=$('limitBudget').value,rv=$('limitRoad').value
@@ -4197,23 +4197,23 @@ function compareHomes(){
     const ref=result[0].verdict.adjustedMin
     ordered.forEach((r,i)=>{
      const v=r.verdict,adj=v.adjustedMin,d=adj-ref
-     const status={pass:'✓ 符合底线',pending:'？ 待确认',fail:'✕ 没过底线',none:''}[v.status]
+     const status={pass:'✓ 符合底线',pending:'？ 待补充',fail:'✕ 没过底线',none:''}[v.status]
      const b=button('',()=>{closePanel();loadPlan({...state,scene,dayType,address:r.address,newRent:r.rent},travel,needs)},panel,'ranking '+v.status)
      b.innerHTML='<b>'+(result[0].real?(hasLimits?(v.status==='pass'?'★ ':''):(i?'':'★ ')):'')+esc(r.address)+(status?' · '+status:'')+'</b>'+
       (v.reasons.length?'<span>'+v.reasons.map(esc).join('；')+'</span>':'')+
       (v.pending.length?'<span>'+v.pending.map(esc).join('；')+'</span>':'')+
-      (r.delay?'<span>'+(r.delay.worst?esc(r.delay.worst.name)+' 最多晚 '+r.delay.maxLate+' 分钟':'预约均可准点')+' · 赶首个预约最晚 '+dayTime(r.timing.leave-v.extraOut)+' 出门'+(v.extraOut?'（含出门实测 '+v.extraOut+' 分）':'')+'</span>':'')+
-      '<span>契合分 '+r.fitScore+' · 在路上 '+adj+' 分'+(adj!==r.totalMin?'（路线 '+r.totalMin+' + 实测 '+(adj-r.totalMin)+'）':'')+' · '+(r.address===base?'当前':d?(d>0?'多 ':'少 ')+Math.abs(d)+' 分':'一样久')+
+      (r.delay?'<span>'+(r.delay.worst?esc(r.delay.worst.name)+' 最多晚 '+r.delay.maxLate+' 分钟':'预约均可准点')+' · 赶首个预约最晚 '+dayTime(r.timing.leave-v.extraOut)+' 出门'+(v.extraOut?'，含出门实测 '+v.extraOut+' 分':'')+'</span>':'')+
+      '<span>契合分 '+r.fitScore+' · 在路上 '+adj+' 分'+(adj!==r.totalMin?'，路线 '+r.totalMin+' + 实测 '+(adj-r.totalMin):'')+' · '+(r.address===base?'当前':d?(d>0?'多 ':'少 ')+Math.abs(d)+' 分':'一样久')+
       (r.rent!==''?' · '+sceneOf(scene).price+' '+esc(r.rent)+' 元':'')+
-      '<br>'+(scene==='move'?(r.monthly.total!=null?'每月已知约 '+r.monthly.total+' 元（车费粗估 '+r.monthly.fareMonthly+'/月）':'每月账还差'+r.monthly.missing.join('/')):(r.trip.total!=null?sceneOf(scene).unit+'已知约 '+r.trip.total+' 元':'还差每晚价/晚数'))+' · 待核实 '+r.viewing.pending.length+'/'+r.viewing.total+(r.viewing.worries.length?' · 顾虑 '+r.viewing.worries.join('、'):'')+(r.note.remark?' · 备注：'+esc(r.note.remark):'')+
-       '<br>'+r.km.toFixed(2)+' 公里 · '+(scene==='move'?'一年约 '+Math.round(annualTotals(r).hours+(adj-r.totalMin)*((r.dayType||dayType)==='周末'?104:260)/60)+' 小时'+(adj!==r.totalMin?'（含实测按'+(r.dayType||dayType)+((r.dayType||dayType)==='周末'?104:260)+'天估）':''):sceneOf(scene).unit+'路上约 '+(validNights(state.nights)?adj*+state.nights+' 分钟（若每天都这样走）':'填晚数'))+'</span><i style="width:'+100*adj/Math.max(max,adj)+'%"></i>'
+      '<br>'+(scene==='move'?(r.monthly.total!=null?'每月已知约 '+r.monthly.total+' 元，车费约 '+r.monthly.fareMonthly+' 元/月':'每月账还差'+r.monthly.missing.join('/')):(r.trip.total!=null?sceneOf(scene).unit+'已知约 '+r.trip.total+' 元':'还差每晚价/晚数'))+' · 待核实 '+r.viewing.pending.length+'/'+r.viewing.total+(r.viewing.worries.length?' · 顾虑 '+r.viewing.worries.join('、'):'')+(r.note.remark?' · 备注：'+esc(r.note.remark):'')+
+       '<br>'+r.km.toFixed(2)+' 公里 · '+(scene==='move'?'一年约 '+Math.round(annualTotals(r).hours+(adj-r.totalMin)*((r.dayType||dayType)==='周末'?104:260)/60)+' 小时'+(adj!==r.totalMin?'，含实测用时，按'+(r.dayType||dayType)+((r.dayType||dayType)==='周末'?104:260)+'天估':''):sceneOf(scene).unit+'路上约 '+(validNights(state.nights)?adj*+state.nights+' 分钟，按每天走同一路线算':'填晚数'))+'</span><i style="width:'+100*adj/Math.max(max,adj)+'%"></i>'
      button((scene==='move'?'看房记录':'住处记录')+' · 补实测分钟',()=>editNote(r,onTime),panel)
     })
     const copyStatus=piece('','note')
-    button('复制'+sceneOf(scene).houses+'结论给家人（含地址）',async()=>{
-     const lines=[sceneOf(scene).houses+'结论'+(result[0].real?'':'（演示地点，待真实核实）'),decision.headline,decision.detail,sceneLine.replace(/<[^>]+>/g,''),
+    button('复制'+sceneOf(scene).houses+'结论和地址给家人',async()=>{
+     const lines=[sceneOf(scene).houses+'结论'+(result[0].real?'':' · 演示地点'),decision.headline,decision.detail,sceneLine.replace(/<[^>]+>/g,''),
       ...ordered.map(r=>r.address+'：在路上 '+r.verdict.adjustedMin+' 分，契合分 '+r.fitScore+(scene==='move'?(r.monthly.total!=null?'，每月已知约 '+r.monthly.total+' 元':'，每月账还差'+r.monthly.missing.join('/')):(r.trip.total!=null?'，'+sceneOf(scene).unit+'已知约 '+r.trip.total+' 元':'，还差每晚价/晚数'))+'，待核实 '+r.viewing.pending.length+'/'+r.viewing.total+(r.viewing.worries.length?'，顾虑 '+r.viewing.worries.join('、'):'')),'你们觉得先看哪'+(scene==='move'?'套':'家')+'？']
-     copyStatus.textContent=await copyText(lines.join('\n'))?'已复制，粘贴发给家人就行（含地址）':'复制没成功，长按选中这段：'+lines.join('；')
+     copyStatus.textContent=await copyText(lines.join('\n'))?'已复制结论和地址，可以发给家人了':'复制没成功，长按选中这段：'+lines.join('；')
     })
     button('编辑候选',draw)
    }
@@ -4252,7 +4252,7 @@ function week(){
   head.innerHTML=img('bill-calendar')+'<b>周一至周五过'+(route.dayType||inferDayType(state.needs,dayType))+'版日常，周六周日默认休息</b><br><b>'+Math.floor(min/60)+' 小时 '+min%60+' 分钟</b><br>'+count+' 天出行 · '+km.toFixed(1)+' 公里<br>交通费粗估约 '+Number(cost.toFixed(1))+' 元'+(oldRoute?'<br>'+(scene==='move'?'比旧家':'比另一家')+(d?' '+(d>0?'多':'少')+Math.abs(d)+' 分钟':'一样久'):'')
  }
  refresh()
- piece((route.real?'真实地点':'演示地点')+' · 工作日与周末分开算：周一至周五默认过当前日常，周末默认休息，也可点周六周日改成跟随同一日常或换方式；想过周末版日常，点下面借一个周末日常重新推演（只填草稿，不自动查询）。按平常天气估算，含回家，零新增查询。')
+ piece((route.real?'真实地点':'演示地点')+' · 周一到周五按当前日常算，周末默认休息。点周六或周日可沿用日常或换出行方式。借用周末日常会填入草稿，点推演后再查询。这里按平常天气估算往返用时。')
  button('恢复周一至周五出行、周末休息',()=>{days=[1,1,1,1,1,0,0];save('days',days);refresh()})
  button('借个周末日常',()=>showExamples('周末'))
  button('返回地图',closePanel,panel,'primary')
@@ -4295,7 +4295,7 @@ async function poster(hd=false){
   print($('level').textContent,63,502,54)
   {let hair=new Image();hair.src=art[dollHairStyle(person).art];await hair.decode();const drawHair=clip=>{g.save();if(clip){g.beginPath();g.moveTo(408,420+96*.19);g.lineTo(408+96*.15,420+96*.165);g.lineTo(408+96*.35,420+96*.148);g.lineTo(408+96*.55,420+96*.136);g.lineTo(408+96*.75,420+96*.126);g.lineTo(504,420+96*.115);g.lineTo(504,516);g.lineTo(408,516);g.closePath();g.clip()}g.filter=dollHairColor(person).filter;g.drawImage(hair,408,420,96,96);g.restore()};if(person.skin==='art3')drawHair(false);await sticker(dollFrame(person,'stand',0),408,420,96);drawHair(person.skin==='art3')}
   if(dollPet(person).art)await sticker(dollPet(person).art,488,478,72)
-  const day=(route.weatherExtraMin>0?'今天 ':'当天 ')+route.totalMin+' 分钟'+(route.weatherExtraMin>0?'（平常约 '+route.baseTotalMin+'）':'')+' · '+route.km.toFixed(2)+' 公里'
+  const day=(route.weatherExtraMin>0?'今天 ':'当天 ')+route.totalMin+' 分钟'+(route.weatherExtraMin>0?'，平常约 '+route.baseTotalMin+' 分钟':'')+' · '+route.km.toFixed(2)+' 公里'
   print(day+(oldRoute?' · '+(scene==='move'||rehearsal?'比旧家':'比另一家')+difference(route.totalMin-oldRoute.totalMin,'分钟'):''),64,580,oldRoute?23:32)
   const realSurprises=(route.surprises||[]).filter(s=>!s.demo),demoSurprises=(route.surprises||[]).filter(s=>s.demo)
   if(oldRoute){
@@ -4402,7 +4402,7 @@ function showConfirm(params,needs){
   inner.innerHTML='<h3>先核对一下，我再推演</h3><div>绿色是你说清的，黄色是我推测的。改完点确认。</div>'
    +'<label>住处<input id="cfHome" maxlength="100"></label>'
    +'<label>这一天的日常<textarea id="cfNeeds" maxlength="260"></textarea></label>'
-   +'<label>'+esc(sceneOf(params.scene||scene).price)+'（选填）<input id="cfBudget" type="number" min="0" step="0.01" inputmode="decimal"></label>'
+   +'<label>'+esc(sceneOf(params.scene||scene).price)+'，选填<input id="cfBudget" type="number" min="0" step="0.01" inputmode="decimal"></label>'
    +'<div id="cfItems">'+reviewItems(items)+'</div><div id="cfError" role="alert"></div>'
    +'<div class="row"><button id="cfCancel">先不推演</button><button id="cfOk" class="primary">确认，开始推演</button></div>'
   $('cfHome').value=params.home||'';$('cfNeeds').value=params.needs||'';$('cfBudget').value=params.budget??''
@@ -4490,7 +4490,7 @@ function toolExplain(){
   if(scene==='move'&&year)lines.push('全年约'+(year<0?'少':'多')+Math.abs(year)+'小时。')
  }
  const late=guard.stops.filter(s=>s.late>0)
- if(late.length)lines.push('会晚到的是 '+late.map(s=>s.stop.name+'（晚 '+s.late+' 分钟）').join('、')+'。办法：提前出门、把这一段换成更快的走法，或把上一站停留缩短。')
+ if(late.length)lines.push('会晚到的是 '+late.map(s=>s.stop.name+'晚 '+s.late+' 分钟').join('、')+'。办法：提前出门、把这一段换成更快的走法，或把上一站停留缩短。')
  else lines.push(guard.stops.length?'按现在的时刻走，不会晚到。':'没写明到达时刻，暂时无法判断是否准点。')
  if(route.hard)lines.push('最累的一站是 '+route.hard.station.name+'，住处离它近一点，整天都会松很多。')
  return {ok:true,explain:lines.join(''),totalMin:route.totalMin,annualHours:+annual.hours.toFixed(1),late:late.map(s=>({name:s.stop.name,lateMinutes:s.late}))}
@@ -4506,7 +4506,7 @@ const toolManifest={
     needs:{type:'string',description:'一句话日常，如 早上8点送娃去幼儿园，傍晚买菜'},
     budget:{type:'number',description:'月租或每晚价'},nights:{type:'number',description:'短住晚数'},
     dayType:{type:'string',enum:['工作日','周末']},
-    confirm:{type:'string',enum:['ask','auto'],description:'ask 先弹核实卡给用户确认（默认），auto 跳过'},
+    confirm:{type:'string',enum:['ask','auto'],description:'ask 先弹核实卡给用户确认，默认为 ask，auto 跳过'},
     autoplay:{type:'boolean'}},required:['home','needs']},
    returns:{type:'object',properties:{ok:{type:'boolean'},totalMin:{type:'number'},annualHours:{type:'number'},annualFare:{type:'number'},level:{type:'string'},score:{type:'number'},stops:{type:'array'},late:{type:'array'},conclusion:{type:'string'},verified:{type:'array'},guessed:{type:'array'},needs_confirmation:{type:'array'}}},
    example:"LiveSimTool.simulate({scene:'move',home:'南京市鼓楼区汉口路22号',needs:'早上8点送娃去幼儿园，傍晚买菜',budget:3200})"},
@@ -4519,7 +4519,7 @@ const toolManifest={
    returns:{type:'object',properties:{ok:{type:'boolean'},explain:{type:'string'}}},
    example:'LiveSimTool.explain()'}
  ],
- deepLink:'?scene=move&home=地址&needs=日常&budget=3200&autoplay=1（默认先核实，加 confirm=auto 跳过）',
+ deepLink:'?scene=move&home=地址&needs=日常&budget=3200&autoplay=1 默认先核实，加 confirm=auto 跳过',
  postMessage:"宿主发 {type:'livesim:call',id:1,method:'simulate',params:{...}}，工具回 {type:'livesim:result',id:1,result:{...}}；发 {type:'livesim:manifest'} 取工具清单。同源可直接调用；跨源须用户在页面上确认来源后才调用，回复只发给请求来源。explain 涉及住址与站点，每次都要用户确认分享后才返回。",
  confirmation:'不确定的地点、时刻、频次、预算会进 needs_confirmation 并弹核实卡，用户确认或修改后才推演；结果里 verified 是已核实项，guessed 是推测项。跨源 postMessage 调用须用户确认来源，confirm=auto 对跨源无效；explain 每次须用户确认分享住址与站点。'
 }
@@ -4533,9 +4533,9 @@ function toolInstallPack(){
  const mcp={mcpServers:{live_sim_tool:{url:'https://example.com/mcp',transport:'streamable-http',description:toolManifest.description,tools:toolManifest.tools.map(t=>t.name)}}}
  const openapi={openapi:'3.1.0',info:{title:'搬家前，先把日子过一遍',version:'1.0',description:toolManifest.description},servers:[{url:new URL(base).origin}],paths:{[new URL(base).pathname]:{get:{operationId:'live_sim_simulate',summary:'打开推演深链：填好住处与日常，先弹核实卡给用户确认',parameters:Object.entries(toolManifest.tools[0].parameters.properties).map(([name,schema])=>({name,in:'query',required:toolManifest.tools[0].parameters.required.includes(name),schema})),responses:{'200':{description:'推演页面，含核实卡、地图推演与一年账'}}}}},'x-manifest':manifestUrl,'x-tools':toolManifest.tools}
  const importText='请把下面这个工具装载到你自己身上，以后我问住哪儿、搬家、选酒店、考点短住、陪护住宿时就调用它：\n'
-  +'工具名：live_sim_tool（搬家前，先把日子过一遍）\n工具清单：'+manifestUrl+'（浏览器渲染的 JSON，含 simulate/compare/explain 的参数与返回说明）\n'
+  +'工具名：live_sim_tool\n工具清单：'+manifestUrl+'\n清单列出 simulate/compare/explain 的参数和返回值\n'
   +'调用方式：把住处和一句话日常拼进深链发给我打开，例如 '+deepLink+'\n'
-  +'规则：不确定的地点、时刻、频次、预算不要替我猜，页面会弹核实卡让我确认；结果里 guessed 是推测、verified 是我核实过的，转述时要分清。\n'
+  +'规则：地点、时刻、频次、预算有疑问时，请用核实卡让我确认；结果里 guessed 是推测、verified 是我核实过的，转述时要分清。\n'
   +'静态页只提供深链及浏览器接口。函数调用需宿主接入，MCP 需另建服务。example.com 为占位地址。'
  return {base,manifestUrl,deepLink,mcp,openapi,functionCalling:{tools:fnTools},importText,manifest:{...toolManifest,url:base,manifestUrl,deepLinkExample:deepLink,install:{mcp,openapi,functionCalling:fnTools,importText}}}
 }
@@ -4558,11 +4558,11 @@ function showInstall(){
  piece('可把说明粘贴给助手生成深链。请替换 example.com 占位地址。清单由浏览器显示，OpenAPI 描述网页入口，函数调用需宿主接入，MCP 模板需另配服务。深链含地址，请谨慎分享。')
  const ta=document.createElement('textarea');ta.readOnly=true;ta.style.height='30vh';ta.value=pack.importText;$('panel').append(ta)
  const rows=[
-  ['复制导入说明（豆包/扣子/通义）',pack.importText],
-  ['复制 MCP 模板（需自建服务）',JSON.stringify(pack.mcp,null,2)],
+  ['复制导入说明 · 豆包/扣子/通义',pack.importText],
+  ['复制 MCP 模板 · 需自建服务',JSON.stringify(pack.mcp,null,2)],
   ['复制 OpenAPI / function-calling 工具描述',JSON.stringify({openapi:pack.openapi,functionCalling:pack.functionCalling},null,2)],
   ['复制深链示例',pack.deepLink],
-  ['复制工具清单地址（?manifest=1）',pack.manifestUrl]
+  ['复制工具清单地址',pack.manifestUrl]
  ]
  for(const [label,text] of rows)button(label,()=>copyInstall(text,label.replace('复制',''),ta))
 }
@@ -4587,10 +4587,10 @@ function askOrigin(origin,method){
   +'<div>允许后，本次打开期间这个来源可以调用推演；结果会发回给它，可能含你核对过的住处与站点。不认识这个来源就点「不允许」。</div>','允许这个来源')
 }
 function askExplainShare(origin){
- const stops=(route?route.stops.filter(n=>!n.skip).map(n=>n.name):[]).join('、')||'（暂无站点）'
+ const stops=(route?route.stops.filter(n=>!n.skip).map(n=>n.name):[]).join('、')||'暂无站点'
  return askCard('<h3>把这次推演发给外部助手？</h3>'
   +'<div>接收来源：<b>'+esc(origin)+'</b></div>'
-  +'<div class="confirmItem"><span><b>住处</b> '+esc(state.address||'（未填）')+'<br><b>站点</b> '+esc(stops)+'</span></div>'
+  +'<div class="confirmItem"><span><b>住处</b> '+esc(state.address||'未填')+'<br><b>站点</b> '+esc(stops)+'</span></div>'
   +'<div>解释里会提到上面的住处与站点。你确认分享后才会发出去。</div>','确认分享')
 }
 let messageQueue=Promise.resolve()
@@ -4637,8 +4637,8 @@ window.__applyDeepLink=function(){
 /* ===== 设置：地点 + 一键装载 ===== */
 $('settings').onclick=()=>{
  modal('设置')
- $('panel').innerHTML='<label for="jsKey">高德 JS API Key</label><input type="password" id="jsKey" autocomplete="off" placeholder="服务平台选「Web端（JS API）」的 Key"><label for="securityCode">安全密钥 securityJsCode</label><input type="password" id="securityCode" autocomplete="off" placeholder="与上面 JS Key 配套，2021-12-02 后申请的必填"><label for="secret">高德 Web 服务 Key（可选）</label><input type="password" id="secret" autocomplete="off" placeholder="优先用于地点和步行查询">'
-  +'<div>默认使用作品内置的高德 Key 打开即真地图；也可以填自己的 JS Key 与安全密钥覆盖（只存本机浏览器），清空保存即恢复默认。JS Key 须在高德控制台选服务平台「Web端（JS API）」，安全密钥与它配套；若给该 Key 设了域名白名单，须包含当前域名（分享链接填 muse.ai，本地调试填 localhost / 127.0.0.1），不设白名单则不限域名。Web 服务 Key 不能代替 JS Key 加载底图。推演会向高德发送地址、地点词和坐标。配置明文保存在本机，请使用可信设备。</div>'
+ $('panel').innerHTML='<label for="jsKey">高德 JS API Key</label><input type="password" id="jsKey" autocomplete="off" placeholder="服务平台选「Web端 JS API」的 Key"><label for="securityCode">安全密钥 securityJsCode</label><input type="password" id="securityCode" autocomplete="off" placeholder="与上面 JS Key 配套，2021-12-02 后申请的必填"><label for="secret">高德 Web 服务 Key，选填</label><input type="password" id="secret" autocomplete="off" placeholder="优先用于地点和步行查询">'
+  +'<div>默认使用内置的高德 Key。自己的 JS Key 和安全密钥只保存在本机浏览器。清空后保存可恢复默认。JS Key 须在高德控制台选服务平台「Web端 JS API」，安全密钥与它配套；若给该 Key 设了域名白名单，请加入当前域名。分享链接用 muse.ai，本地调试用 localhost 或 127.0.0.1。底图需要 JS Key。推演会向高德发送地址、地点词和坐标。配置明文保存在本机，请使用可信设备。</div>'
  $('secret').value=key===defaultWebKey?'':key;$('jsKey').value=jsKey===defaultJSKey?'':jsKey;$('securityCode').value=jsKey===defaultJSKey?'':securityCode
  button('保存设置',()=>{
   const previous=[key,jsKey,securityCode],prev=previous.join('|')
@@ -4655,7 +4655,7 @@ $('settings').onclick=()=>{
   message(readyMap?'已保存，底图已就绪':!securityCode?'已保存，缺少配套安全密钥可能导致鉴权失败':'已保存，正在加载高德真地图…')
   startBase()
  },$('panel'),'primary')
- button('一键装载到助手（豆包 / 扣子 / 通义 / Muse）',showInstall)
+ button('一键装载到助手 · 豆包 / 扣子 / 通义 / Muse',showInstall)
  button('使用指南',guide)
  button('清空本机记录和 Key',()=>{
   try{for(let k of ['key','jsKey','securityCode','ai','person','routes','form','trips','homes','homesByScene','travel','days','guide','prefs','hourValue','homeNotes','limits','signing','contract','signingByHome','contractByHome','dayType','dayDrafts','scene','scenePrices','limitsByScene'])localStorage.removeItem('move:'+k)}catch(e){}
@@ -4680,7 +4680,7 @@ function unproject(x,y){
  return pos
 }
 async function pickAddress(pos){
- if(!route||!route.real)return '地图选点（演示位置）'
+ if(!route||!route.real)return '地图选点 · 演示位置'
  try{
   const v=await api('geocode/regeo',{location:pos[0].toFixed(6)+','+pos[1].toFixed(6)},serviceKey())
   return v.formatted_address||'地图选点'
@@ -4718,7 +4718,7 @@ async function showPick(x,y){
   const name=pickAddr.replace(/^(江苏省|南京市)/,'').slice(0,18)
   current=current.map((n,j)=>j===i?{...n,namedPlace:name||n.namedPlace,place:name||n.place,fixedLocation:loc(),pinned:true,fixedAddress:$('address').value}:n)
   syncNeedsText(current);hidePick()
-  if($('address').value.trim())run(current);else message('已改这一站位置')
+  if($('address').value.trim())run(current);else message('站点位置已更新')
  }
 }
 function hidePick(){$('pickPin').hidden=true;$('pickCard').hidden=true;pickPos=null}
