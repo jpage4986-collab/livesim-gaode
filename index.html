@@ -521,7 +521,7 @@ main.cine #cineTop,main.cine #cineBottom{height:34px}
  main.cine #cineTop,main.cine #cineBottom{height:22px}
 }
 @media(prefers-reduced-motion:reduce){#run{animation:none}}
-#pickPin{position:absolute;z-index:44;font-size:38px;transform:translate(-50%,-92%);cursor:grab;touch-action:none;filter:drop-shadow(0 4px 3px #0006);animation:burst .5s ease-out}
+#pickPin{position:absolute;z-index:44;font-size:38px;translate:-50% -92%;transform-origin:50% 92%;cursor:grab;touch-action:none;filter:drop-shadow(0 4px 3px #0006);animation:burst .5s ease-out}
 #pickPin[hidden]{display:none}
 #pickCard{position:absolute;z-index:47;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 92px);width:min(430px,calc(100vw - 32px));padding:14px;display:grid;gap:9px}
 #pickCard[hidden]{display:none}
@@ -621,6 +621,11 @@ main.night .pin{box-shadow:0 3px #503424,0 0 10px 3px #ffd16699}
  #playbar #edit{padding:0 3px}
  .billTitle{flex-wrap:wrap}
 }
+
+/* The 12px arrow turns around its centre, 6px from each edge. */
+.pin{transform-origin:50% calc(100% + 8px)}
+.pin:after{bottom:-7.515px}
+#map.baseOnly :is(#walker,#pins,#lines){display:none}
 
 </style>
 <main>
@@ -968,6 +973,8 @@ function demo(address,needs){
 }
 // 换参数只查一次，鉴权和配额错误直接返回。
 const canRephrase=e=>/^(?:[23]\d{4}|未找到)/.test(e.message)
+// Old offline picks may carry local drawing coordinates in fixedLocation.
+const schematicPick='地图选点 · 演示位置'
 let pickedHome=null
 async function locateHome(address,key){
  if(pickedHome?.formatted_address===address)return pickedHome
@@ -988,7 +995,8 @@ async function anchorOnMap(address,needs,key,progress=()=>{}){
  const weather=await fetchWeather(geo.adcode||geo.citycode,key)
  for(let n of needs){
   progress('找地点 '+(stops.length+1)+' / '+needs.length)
-  if(!n.near&&valid(n.fixedLocation)&&(n.pinned||n.fixedAddress===address)){
+  const unmapped=!n.near&&n.namedPlace===schematicPick
+  if(!unmapped&&!n.near&&valid(n.fixedLocation)&&(n.pinned||n.fixedAddress===address)){
    stops.push({...n,name:n.namedPlace,location:n.fixedLocation,pos:xy(n.fixedLocation),candidates:n.candidates||[]})
    continue
   }
@@ -998,7 +1006,7 @@ async function anchorOnMap(address,needs,key,progress=()=>{}){
   const params=named?{keywords:named,...(city?{city,citylimit:true}:{location:home.location}),offset:3}:
     {location:home.location,keywords:n.place,radius:5000,sortrule:'distance',offset:5}
   let choices
-  try{choices=await api(path,params,key)}
+  try{if(!unmapped)choices=await api(path,params,key)}
   catch(e){
    if(canRephrase(e)){
     const alt={...params}
@@ -1366,7 +1374,7 @@ function surpriseKind(p){
 const midpointMinute=slot=>Math.round((slot.start+slot.end)/2)
 async function findSurprises(r,key,prefs){
  const sched=legSchedule(r.legs)
- const legs=r.legs.map((leg,i)=>({leg,i})).filter(v=>v.leg.length>=0.4).sort((a,b)=>b.leg.length-a.leg.length).slice(0,3)
+ const legs=r.legs.map((leg,i)=>({leg,i})).filter(v=>!v.leg.a.pending&&!v.leg.b.pending&&v.leg.length>=0.4).sort((a,b)=>b.leg.length-a.leg.length).slice(0,3)
  if(!legs.length)return []
  if(!r.real||!key){
   return legs.map(({leg,i},k)=>{
@@ -2072,14 +2080,17 @@ async function jsQuery(path,p){
 const sampleCenter=[118.78,32.06]
 let baseDiagnostic='',basemap=null,readyMap=false,baseFailed=false,lastView=''
 const demoBaseMsg='演示模式：设置里填自己的高德Key启用真地图'
+const baseOnly=()=>readyMap&&route&&!route.real&&!route.story
+const mappedLeg=l=>!l.a.pending&&!l.b.pending
 function syncBase(){
+ $('map').classList.toggle('baseOnly',!!baseOnly())
  $('base').classList.toggle('live',readyMap&&!route?.story)
  $('land').hidden=readyMap&&!route?.story // 图块 complete 前剪纸图垫底，鉴权失败不白屏
  if(!route)$('mode').textContent=readyMap?'高德地图':!jsKey?(innerWidth<=800?'演示模式 · 填Key':'演示模式 · 设置填Key启用真地图'):baseFailed?'剪纸地图':'高德加载中'
 }
 function dropBase(){
  const old=basemap
- basemap=null;readyMap=false;lastView=''
+ basemap=null;readyMap=false;lastView='';requestedZoom=null;wholeZoom=false
  syncBase()
  if(old)try{old.destroy()}catch{}
  $('base').innerHTML=''
@@ -2090,16 +2101,15 @@ function mapFailed(reason){
  dropBase()
  const info=[reason?.info,reason?.message,reason?.code,reason?.error,reason?.data?.info,reason].join(' ')
  const code=info.match(/INVALID_USER_SCODE|INVALID_USER_DOMAIN|USERKEY_PLAT_NOMATCH|INVALID_USER_KEY|USERKEY_RECYCLED/)?.[0]
- const hint=code?code+' · '+({
+ const hint=code?({
   INVALID_USER_SCODE:'安全码缺失或与 JS Key 不配套',
   INVALID_USER_DOMAIN:'当前域名不在白名单',
   USERKEY_PLAT_NOMATCH:'Key 类型不对，请选 Web端 JS API'
  }[code]||'JS Key 无效或已删除')
- :reason==='timeout'?'complete超时 · 脚本已加载但图块未到，多为安全码/域名/CSP'+(blockedTiles||blockedScript?'，CSP 拦截 '+(blockedTiles||blockedScript):'')
- :/脚本加载失败|加载超时/.test(info)?blockedScript?'脚本加载失败-CSP拦截 '+blockedScript
-   :/加载超时/.test(info)?'脚本加载超时':'脚本加载失败-网络异常或浏览器拦截'
- :blockedTiles?'图块加载失败-CSP拦截 '+blockedTiles
- :!securityCode?'缺少安全码 securityJsCode':'地图初始化或渲染失败，请核对配置与网络'
+ :reason==='timeout'?'地图加载超时'+(blockedTiles||blockedScript?'，浏览器拦截了 '+(blockedTiles||blockedScript):'，请检查网络和地图设置')
+ :blockedScript||blockedTiles?'浏览器拦截了 '+(blockedScript||blockedTiles)
+ :/脚本加载失败|加载超时/.test(info)?'网络异常，请稍后重试'
+ :!securityCode?'缺少地图安全码':'请检查网络和地图设置'
  baseDiagnostic='高德底图加载失败 · '+(location.hostname||'本地文件')+' · '+hint+'，已切换剪纸地图'
  if(!busy)message(baseDiagnostic,retryBase)
  redraw()
@@ -2113,12 +2123,10 @@ async function startBase(){
  try{
   const A=await sdk()
   if(basemap)return
-  // 3D view at pitch 0 keeps the flat look but accepts fractional zoom;
-  // 2D rounds zoom to integers, which swallowed our small pinch/button
-  // steps and made the map feel impossible to zoom. Native gestures stay
-  // off: our own pinch/wheel/buttons drive zoom and sync the basemap.
+  // #base ignores pointer events. Keep programmatic zoom enabled for SDKs
+  // that also gate setZoomAndCenter on zoomEnable.
   const map=basemap=new A.Map('base',{center:route&&route.real?route.home.pos:sampleCenter,zoom:14,viewMode:'3D',pitch:0,zooms:[3,19],animateEnable:false,
-   dragEnable:false,zoomEnable:false,rotateEnable:false,pitchEnable:false,keyboardEnable:false,resizeEnable:true})
+   dragEnable:false,zoomEnable:true,rotateEnable:false,pitchEnable:false,keyboardEnable:false,resizeEnable:true})
   // 鉴权失败（Key类型错/安全密钥不配/域名不在白名单）时脚本能加载、实例能建，
   // 但图块永远不来。等 complete（图块加载完成）才算真底图就绪，超时降级并报诊断，
   // 不能一建实例就宣称「高德地图」盖住剪纸图留白屏。
@@ -2128,7 +2136,14 @@ async function startBase(){
   map.on('mapmove',()=>{
    if(map===basemap&&readyMap&&syncOverlay)try{syncOverlay()}catch(e){mapFailed(e)}
   })
-  map.on('zoomend',()=>{if(map===basemap&&readyMap&&!route?.story)redraw()})
+  map.on('zoomchange',()=>{if(map===basemap&&readyMap&&!route?.story)redraw()})
+  map.on('zoomend',()=>{
+   if(map!==basemap||!readyMap||route?.story)return
+   // Some renderers snap the same fractional target up or down depending
+   // on the last zoom. Don't submit it again on every pan.
+   if(requestedZoom!=null&&!Number.isInteger(requestedZoom)&&Number.isInteger(map.getZoom?.()))wholeZoom=true
+   redraw()
+  })
   map.on('resize',()=>{if(map===basemap){lastView='';redraw()}})
   map.on('complete',()=>{if(map===basemap){clearTimeout(timer);readyMap=true;syncBase()
    if($('notice').textContent==='已保存，正在加载高德真地图…')message('')
@@ -2138,26 +2153,23 @@ async function startBase(){
  }catch(e){mapFailed(e)}
 }
 // Fit in the unoccupied rectangle. The SDK projects every overlay into the same container.
-let shiftBase=null
-function mapProjection(day,f,W,H,local,localScale){
+let shiftBase=null,requestedZoom=null,wholeZoom=false
+function mapProjection(day,f,W,H,localScale){
  const rad=Math.PI/180
  const merc=([x,y])=>[x/360,-Math.asinh(Math.tan(y*rad))/(2*Math.PI)]
- // Give each schematic point a stable location around the sample centre.
- const [cx,cy]=merc(sampleCenter),unit=256*2**14
- const locationOf=day.real?pos=>pos:pos=>{
-  const [x,y]=local(pos)
-  return [360*(cx+x/unit),Math.atan(Math.sinh(-2*Math.PI*(cy+y/unit)))/rad]
- }
- const pts=day.real?[day.home.pos,...day.stops.map(n=>n.pos),...[].concat(...day.legs.map(l=>l.path))].map(merc):[[cx,cy]]
+ const unit=256*2**14
+ const pts=day.real?[day.home.pos,...day.stops.filter(n=>!n.pending).map(n=>n.pos),...day.legs.filter(mappedLeg).flatMap(l=>l.path)].map(merc):[merc(sampleCenter)]
  const bounds=i=>{let v=pts.map(p=>p[i]);return [Math.min(...v),Math.max(...v)]}
  let [l,r]=bounds(0),[u,b]=bounds(1)
  let scale=day.real?zoom*Math.min(f.w/Math.max(1e-9,r-l),f.h/Math.max(1e-9,b-u)):unit*localScale
- let z=Math.round(Math.max(3,Math.min(19,Math.log2(scale/256)))*100)/100,size=256*2**z
+ const level=Math.log2(scale/256)
+ const targetLevel=wholeZoom?Math.floor(level-Math.log2(zoom))+Math.round(Math.log2(zoom)):Math.round(level*100)/100
+ const z=Math.max(3,Math.min(19,targetLevel)),size=256*2**z
  let x=(l+r)/2+(W/2-f.x-f.w/2-panX)/size,y=(u+b)/2+(H/2-f.y-f.h/2-panY)/size
  let center=[360*x,Math.atan(Math.sinh(-2*Math.PI*y))/rad]
  let view=[W,H,z,...center].join(',')
  if(lastView!==view){
-  lastView=view
+  lastView=view;requestedZoom=z
   basemap.setZoomAndCenter(z,center,true)
  }
  // Zoom stays fixed during tracking. Reuse this Mercator origin and
@@ -2165,7 +2177,8 @@ function mapProjection(day,f,W,H,local,localScale){
  let sentX=panX,sentY=panY
  shiftBase=()=>{
   if(Math.hypot(panX-sentX,panY-sentY)<1)return
-  x-=(panX-sentX)/size;y-=(panY-sentY)/size
+  const actual=256*2**(basemap.getZoom?.()??z)
+  x-=(panX-sentX)/actual;y-=(panY-sentY)/actual
   sentX=panX;sentY=panY
   const target=[360*x,Math.atan(Math.sinh(-2*Math.PI*y))/rad]
   lastView=[W,H,z,...target].join(',')
@@ -2173,7 +2186,7 @@ function mapProjection(day,f,W,H,local,localScale){
   else basemap.setZoomAndCenter(z,target,true)
  }
  return pos=>{
-  const pixel=basemap.lngLatToContainer(new window.AMap.LngLat(...locationOf(pos)))
+  const pixel=basemap.lngLatToContainer(new window.AMap.LngLat(...pos))
   let point=[pixel.getX(),pixel.getY()]
   if(!point.every(Number.isFinite))throw Error('投影失败')
   return point
@@ -2204,10 +2217,14 @@ function arrange(nodes,paths,blocks,W,H){
  let pins=[],labels=[],small=W<=800||H<=500
  for(let node of nodes){
   let [x,y]=node.xy,w=small?96:146,h=small?44:52
-  let a=rect(x-w/2,y-h-9,w,h)
+  let a=rect(x-w/2,y-h-8,w,h)
   if(x<0||y<0||x>W||y>H)continue
   let close=pins.find(p=>overlaps(a,p))
-  if(close){close.group.push(node);continue}
+  if(close){
+   const icon=rect(x-23,a.y,46,h)
+   if(pins.some(p=>overlaps(icon,p))){close.group.push(node);continue}
+   a=icon
+  }
   if(!within(a,W,H)||blocks.some(b=>overlaps(a,b))){
    if(small){a.w=46;a.x=x-23}
    if(!within(a,W,H)||[...blocks,...pins].some(b=>overlaps(a,b)))continue
@@ -2215,6 +2232,7 @@ function arrange(nodes,paths,blocks,W,H){
   pins.push({...a,group:[node]})
  }
  paths.forEach((path,i)=>{
+  if(!path.length)return
   for(let t of [.5,.32,.68,.16,.84]){
    let [x,y]=at(path,t),a=rect(x-36,y-15,72,30)
    if(within(a,W,H)&&![...pins,...labels,...blocks].some(b=>overlaps(a,b))){
@@ -2325,12 +2343,17 @@ function landscape(W,H,real){
  g.restore()
  seed=19;for(let i=0;i<W*H/110;i++)dot(rand()*(W+680)-340,rand()*(H+680)-340,rand()*1.1,'#6b472413')
 }
-let occupied=[],markerBoxes=[],projectPoint,trailIndex=-1,playSchedule=[]
+let markerBoxes=[],projectPoint,trailIndex=-1,playSchedule=[]
 let followWalker=false,viewFrame=null
 let originX=0,originY=0,followTime=0,settling=0,fixedBlocks=[]
 let overlayX=0,overlayY=0,syncOverlay=null
+let walkerX=0,walkerY=0
+function positionWalker(){
+ $('walker').style.transform='translate('+(walkerX+overlayX)+'px,'+(walkerY+overlayY)+'px)'
+}
 function translateOverlay(x,y){
  overlayX=x;overlayY=y
+ positionWalker()
  $('lines').style.transform=$('pins').style.transform='translate('+x+'px,'+y+'px)'
 }
 // Keep projected geometry intact between layout changes. The walker, SVG
@@ -2347,6 +2370,7 @@ function trackPoint(p,now){
   try{shiftBase();syncOverlay()}catch(e){mapFailed(e)}
  }else{
   translateOverlay(panX-originX,panY-originY)
+  syncPick()
   if(landCanvas)landCanvas.style.transform=landTransform()
  }
  if(!playing&&!settling&&!zooming){
@@ -2359,14 +2383,14 @@ function trackPoint(p,now){
 }
 let zoom=1,panX=0,panY=0,paths=[],chosen=null,done=false
 function highlightLeg(){
- if(soloLeg!=null)$('spotlight').setAttribute('d','M'+paths[soloLeg].join(' L'))
+ if(soloLeg!=null&&paths[soloLeg]?.length)$('spotlight').setAttribute('d','M'+paths[soloLeg].join(' L'))
 }
 const worldFrames=new WeakMap()
 function layout(){
  if(!route)return
  let main=document.querySelector('main'),W=main.clientWidth,H=main.clientHeight
  syncBase()
- const label=route.story?'演示地点':!jsKey?(innerWidth<=800?'演示模式 · 填Key':'演示模式 · 设置填Key启用真地图'):route.real?(readyMap?'高德地图':baseFailed?'真实·剪纸':'高德加载中'):(readyMap?'高德·演示地点':'演示地点')
+ const label=route.story?'演示地点':!jsKey?(innerWidth<=800?'演示模式 · 填Key':'演示模式 · 设置填Key启用真地图'):route.real?(readyMap?(route.stops.some(n=>n.pending)?'仅显示已确认地点':'高德地图'):baseFailed?'真实·剪纸':'高德加载中'):(readyMap?'地点未查到':'演示地点')
  $('mode').textContent=label+(route.mode?' · 估算':'')
  const mainTop=main.getBoundingClientRect().top
  let blocks=[...document.querySelectorAll('.float,#mode')].filter(n=>n.offsetWidth).map(n=>{
@@ -2400,12 +2424,16 @@ function layout(){
  syncOverlay=null
  try{
   if(readyMap&&!route.story){
-   to=mapProjection(route,f,W,H,local,paperScale)
+   const geographic=mapProjection(route,f,W,H,paperScale)
+   if(route.real)to=geographic
    // At pitch zero a pan translates every point by the same SDK pixel delta.
-   const anchor=route.home.pos,[x,y]=to(anchor)
+   const anchor=route.real?route.home.pos:sampleCenter,[x,y]=geographic(anchor)
+   const level=basemap.getZoom?.()
    syncOverlay=()=>{
-    const [u,v]=to(anchor)
+    if(level!==basemap.getZoom?.()){redraw();return}
+    const [u,v]=geographic(anchor)
     translateOverlay(u-x,v-y)
+    syncPick()
    }
   }
  }catch(e){mapFailed();return}
@@ -2418,11 +2446,12 @@ function layout(){
   const [x,y]=to(pos)
   return [x+overlayX,y+overlayY]
  }
- let nodes=[route.home,...route.stops].sort((a,b)=>(b.id===chosen)-(a.id===chosen)).map(n=>({...n,xy:to(n.pos)}))
- paths=route.legs.map(l=>l.path.map(to))
+ syncPick()
+ let nodes=[route.home,...route.stops].filter(n=>!n.pending&&!baseOnly()).sort((a,b)=>(b.id===chosen)-(a.id===chosen)).map(n=>({...n,xy:to(n.pos)}))
+ paths=route.legs.map(l=>mappedLeg(l)&&!baseOnly()?l.path.map(to):[])
  // Never simplify, round corners or separate return trips on geographic paths.
  const smooth=p=>{
-  if(p.length>8)return p
+  if(!p.length||p.length>8)return p
   let out=[p[0]]
   for(let i=0;i<p.length-1;i++){
    let a=p[i],b=p[i+1]
@@ -2451,11 +2480,11 @@ function layout(){
  if(!route.real)paths=paths.map((p,i)=>offsetPath(p,route.legs[i]._split*4*paperScale))
  const tierOf=Object.fromEntries(analyzeTrajectory(route).scored.map(v=>[v.id,v.tier]))
  let {pins,labels}=arrange(nodes,paths,blocks,W,H)
- occupied=[...blocks,...pins,...labels]
+ const occupied=[...blocks,...pins,...labels]
  playSchedule=legSchedule(route.legs)
  trailIndex=-1
  const legColors=['#347ed4','#e8833a','#2f9e6e','#8b5cc7','#d94f7a','#8a6d3b']
- const dOf=p=>'M'+p.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' L')
+ const dOf=p=>!p.length?'':'M'+p.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' L')
  let line=paths.map(dOf).join(' ')
  const lw=Math.max(4,Math.min(6,4+zoom))
  let stripes=paths.map((p,i)=>{
@@ -2464,6 +2493,7 @@ function layout(){
    +'<path d="'+dOf(p)+'" stroke="'+c+'" stroke-width="'+lw+'" stroke-opacity=".92"'+(back?' stroke-dasharray="1 9" stroke-linecap="round"':'')+'/>'
  }).join('')
  let arrows=paths.map((p,i)=>{
+  if(!p.length)return ''
   let total=distances(p)[p.length-1],n=Math.max(1,Math.min(3,Math.floor(total/170)))
   let out=''
   for(let k=1;k<=n;k++){
@@ -2476,7 +2506,10 @@ function layout(){
  }).join('')
  // Each leg has its own dash phase. A compound SVG path restarts the dash at every M.
  const trails=done?paths.map((p,i)=>'<g id="trail'+i+'" stroke-dasharray="0 10000000" visibility="hidden"><path class="trailGlow" d="'+dOf(p)+'" stroke="#ffbd32" stroke-opacity=".42" stroke-width="'+(lw+7)+'"/><path d="'+dOf(p)+'" stroke="#ffb703" stroke-width="'+(lw+1)+'"/></g>').join(''):''
- $('lines').innerHTML='<g stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="'+line+'" stroke="#6d829b33" stroke-width="'+(lw+5)+'" transform="translate(0 2)"/>'+stripes+trails+'<path id="spotlight" stroke="#dc542b" stroke-width="'+(lw+2)+'"/>'+arrows+'</g>'
+ const strokes='<g stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="'+line+'" stroke="#6d829b33" stroke-width="'+(lw+5)+'" transform="translate(0 2)"/>'+stripes+trails+'<path id="spotlight" stroke="#dc542b" stroke-width="'+(lw+2)+'"/>'+arrows+'</g>'
+ // Keep a point for stations whose full label was grouped or obscured.
+ const dots=nodes.map(n=>'<circle cx="'+n.xy[0]+'" cy="'+n.xy[1]+'" r="4" fill="#503424" stroke="white" stroke-width="1.5"/>').join('')
+ $('lines').innerHTML=strokes+dots
  highlightLeg()
  const surprises=[]
  const style=a=>'left:'+a.x+'px;top:'+a.y+'px;width:'+a.w+'px;height:'+a.h+'px'
@@ -2486,7 +2519,7 @@ function layout(){
   return '<button data-stops="'+group.map(m=>m.id==null?'home':m.id).join(' ')+'" class="pin '+(home?'home ':'')+(n.skip?'skip ':'')+(chosen===n.id?'active':'')+'" style="'+style(a)+'" aria-label="'+esc(group.map(n=>n.name).join('、'))+(tier?' · '+tier+'站':'')+'" title="'+esc(label)+(tier?' · '+tier+'站':'')+'">'+(tier?'<img class="tierBadge" alt="" src="'+art[tier==='重点'?'pin-red':tier==='日常'?'pin-green':'pin-cream']+'">':'')+img(home?'home-new':'station-'+n.kind)+(a.w>50?'<span>'+esc(label)+'</span>':'')+'</button>'
  }).join('')+labels.map(a=>'<div class="minute" style="'+style(a)+'">'+route.legs[a.i].min+' 分</div>').join('')
   +(route.surprises||[]).map(s=>{
-   if(!s.demo&&!canAddSurprise(s))return ''
+   if(baseOnly()||!s.demo&&!canAddSurprise(s))return ''
    let [x,y]=to(s.pos),a=rect(x-22,y-22,44,44)
    if(!within(a,W,H)||occupied.some(b=>overlaps(a,b,8)))return ''
    surprises.push(a);occupied.push(a)
@@ -2510,7 +2543,7 @@ function layout(){
  if(lastArrival.endsWith('-true')){
   let leg=route.legs[parseInt(lastArrival)]
   let station=leg&&leg.b.id!=null?leg.b.id:'home'
-  for(let el of document.querySelectorAll('.pin'))el.classList.toggle('arrived',el.dataset.stops.split(' ').includes(String(station)))
+  for(let el of document.querySelectorAll('.pin'))el.classList.toggle('arrived',el.dataset.stops.split(' ')[0]===String(station))
  }
 }
 let viewAnim=0,zooming=false
@@ -2532,7 +2565,7 @@ function redraw(){
  if(!pending)requestAnimationFrame(()=>{pending=false;layout()})
  pending=true
 }
-// Zoom is ours, not the SDK's: AMap runs with zoomEnable/dragEnable off and
+// Zoom is ours, not the SDK's: the base ignores pointer events and
 // we sync it from this variable. Steps must be big enough to survive the
 // SDK's zoom rounding, and pinch must register even when a finger starts
 // on a station pin, or the map feels locked on a phone.
@@ -2540,16 +2573,18 @@ let pinchAt=0
 function magnify(k,cx,cy){
  if(!Number.isFinite(k)||k<=0)return
  setFollow(false);viewAnim++
- const next=Math.max(.7,Math.min(4,zoom*k)),ratio=next/zoom
- if(ratio===1){redraw();return}
+ const next=Math.max(.7,Math.min(4,zoom*k))
+ const ratio=readyMap&&wholeZoom&&!route?.story?2**(Math.round(Math.log2(next))-Math.round(Math.log2(zoom))):next/zoom
+ if(next===zoom){redraw();return}
  if(cx!=null&&viewFrame){
   const mx=viewFrame.x+viewFrame.w/2,my=viewFrame.y+viewFrame.h/2
   panX=cx-mx-(cx-mx-panX)*ratio;panY=cy-my-(cy-my-panY)*ratio
  }
  zoom=next;redraw()
 }
-$('plus').onclick=()=>magnify(1.35)
-$('minus').onclick=()=>magnify(1/1.35)
+const zoomStep=()=>readyMap&&wholeZoom&&!route?.story?2:1.35
+$('plus').onclick=()=>magnify(zoomStep())
+$('minus').onclick=()=>magnify(1/zoomStep())
 $('center').onclick=fit
 const mapMain=document.querySelector('main')
 const mapPoint=e=>{const r=mapMain.getBoundingClientRect();return [e.clientX-(r.left||0),e.clientY-(r.top||0)]}
@@ -2600,7 +2635,7 @@ function mapPointerMove(e){
 function mapPointerUp(e){fingers.delete(e.pointerId)}
 function mapDblClick(e){
  if(e.__mapHandled||mapGestureBlocked(e)||e.target?.closest?.('button,a'))return
- e.__mapHandled=true;magnify(1.35,...mapPoint(e))
+ e.__mapHandled=true;magnify(zoomStep(),...mapPoint(e))
 }
 for(const el of [$('map'),mapMain]){
  el.onwheel=mapWheel;el.onpointerdown=mapPointerDown;el.onpointermove=mapPointerMove
@@ -2622,6 +2657,7 @@ function setFollow(on){
  $('locate').title=on?'取消跟随小人':'定位到小人'
 }
 $('locate').onclick=()=>{
+ if(baseOnly()){message('查到地点后才能跟随小人');return}
  if(followWalker){viewAnim++;setFollow(false);message('已取消跟随小人');return}
  setFollow(true)
  message('已定位到小人，地图会跟随它')
@@ -3361,7 +3397,7 @@ async function run(needs,initial=false,legModes){
  }
  fit()
  if(error)message(error+(baseFailed?' · '+baseDiagnostic:''),()=>run(needs,initial))
- else if(route.stops.some(n=>n.pending))message('待确认的站点暂按住处附近估算，点站点可改地点',()=>run(needs,initial))
+ else if(route.stops.some(n=>n.pending))message('有站点没查到，暂按住处附近估算，请核对地点',()=>run(needs,initial))
  else if(route.real&&route.legs.some(l=>l.options[0].source==='estimate'))message('部分步行路线按直线距离估算')
  else if(!rehearsal&&!jsKey)message(demoBaseMsg)
  else if(!rehearsal&&baseFailed)message(baseDiagnostic||'高德底图加载失败，已切换剪纸地图',retryBase)
@@ -3440,8 +3476,10 @@ function stopCard(id){
  if(!n||busy)return
  chosen=id;let idx=route.legs.findIndex(l=>l.b.id===id)
  jump(idx<0?0:(idx+.9)/route.legs.length)
- let [x,y]=projectPoint(n.pos)
- panX+=innerWidth*.5-x;panY+=Math.max(innerHeight*.37,innerWidth<=800?$('bill').getBoundingClientRect().bottom+80:160)-y
+ if(!n.pending&&!baseOnly()){
+  let [x,y]=projectPoint(n.pos)
+  panX+=innerWidth*.5-x;panY+=Math.max(innerHeight*.37,innerWidth<=800?$('bill').getBoundingClientRect().bottom+80:160)-y
+ }
  layout();modal(n.time+' · '+n.name,'')
  const tier=analyzeTrajectory(route).scored.find(s=>s.id===id)
  const win=route.timing.windows.find(w=>w.to===n)
@@ -4025,10 +4063,11 @@ function showList(group,restore){
 }
 $('analysis').onclick=$('list').onclick=()=>showList()
 const poseImages=dollSkins.flatMap(s=>s.frames>1?[1,2,3,4,5,6,7,8].map(i=>art['doll0-'+i]):[art['doll'+s.id.slice(3)]]).map(src=>{let image=new Image();image.src=src;return image})
-let facing=1,soloLeg=null,walkerOffset=null
+let facing=1,soloLeg=null
 function paint(fromLayout=false,nowFrame=performance.now()){
  let count=paths.length,f=Math.min(count-1,Math.floor(progress*count)),local=progress===1?1:progress*count-f,t=Math.min(1,local/.8)
- let path=paths[f],leg=route.legs[f],p=path?at(path,t):[innerWidth/2,innerHeight/2]
+ let path=paths[f]?.length?paths[f]:null,leg=route.legs[f],p=path?at(path,t):[innerWidth/2,innerHeight/2]
+ $('walker').hidden=!route.stops.length||!!leg&&!path||!!baseOnly()
  let w=$('doll').offsetWidth,h=$('doll').offsetHeight
  if(!done&&path){p=at(path,.42);t=.42}
  if(!path)p=projectPoint(route.home.pos)
@@ -4037,27 +4076,8 @@ function paint(fromLayout=false,nowFrame=performance.now()){
    trackPoint([p[0]+panX-originX,p[1]+panY-originY],nowFrame)
   p=[p[0]+overlayX,p[1]+overlayY]
  }
- let wx=p[0]-w/2,wy=p[1]-h+4
- if(!followWalker&&(!playing||t>=1||t===0)){
-  const safe=(x,y)=>{
-   let a=rect(x,y,w,h)
-   return within(a,innerWidth,innerHeight)&&!occupied.some(b=>overlaps(a,b,3))
-  }
-  // Keep the same label clearance while the paused map moves under a finger.
-  const prev=walkerOffset
-  if((panX||panY||zoom!==1)&&prev?.route===route&&prev.progress===progress&&prev.done===done&&prev.width===innerWidth&&prev.height===innerHeight){
-   wx+=prev.dx;wy+=prev.dy
-  }else if(!safe(wx,wy)){
-   search:for(let r=12;r<=144;r+=12){
-    for(let a=0;a<Math.PI*2;a+=Math.PI/8){
-     let x=wx+Math.cos(a)*r,y=wy+Math.sin(a)*r
-     if(safe(x,y)){wx=x;wy=y;break search}
-    }
-   }
-  }
-  walkerOffset={route,progress,done,width:innerWidth,height:innerHeight,dx:wx-(p[0]-w/2),dy:wy-(p[1]-h+4)}
- }else walkerOffset=null
- $('walker').style.transform='translate('+wx+'px,'+wy+'px)'
+ const wx=p[0]-w/2,wy=p[1]-h
+ walkerX=wx-overlayX;walkerY=wy-overlayY;positionWalker()
  const dx=path?at(path,Math.min(t+.02,1))[0]-at(path,Math.max(t-.02,0))[0]:0
  if(Math.abs(dx)>.01)facing=Math.sign(dx)
  const moving=playing&&t<1&&!!path,arrived=done&&path&&t>=1
@@ -4081,7 +4101,7 @@ function paint(fromLayout=false,nowFrame=performance.now()){
  const label=!leg?'在家':progress===1?'到家':clock(Math.max(0,Math.round(now)))
  if($('time').textContent!==label)$('time').textContent=label
  if(done&&leg)feedback(leg,t,f)
- if(path&&done){
+ if(leg&&done){
   if(trailIndex!==f){
    paths.forEach((_,i)=>{
     const g=$('trail'+i)
@@ -4090,7 +4110,7 @@ function paint(fromLayout=false,nowFrame=performance.now()){
    })
    trailIndex=f
   }
-  const dash=t>=1?'none':(t*distances(path)[path.length-1]).toFixed(1)+' 10000000'
+  const dash=!path||t>=1?'none':(t*distances(path)[path.length-1]).toFixed(1)+' 10000000'
   const g=$('trail'+f)
   if(g.lastDash!==dash||g.getAttribute?.('stroke-dasharray')!==dash){g.setAttribute('stroke-dasharray',dash);g.lastDash=dash}
  }
@@ -4181,9 +4201,9 @@ function feedback(leg,t,i){
  $('arrival').textContent=(reached?'✓ 已到达 ':home?'正在回':'前往 ')+(home?(scene==='move'?'家':'住处'):dest.name)+(reached?'':' · '+leg.min+' 分')
  $('arrival').classList.toggle('here',reached)
  for(let el of document.querySelectorAll('.pin')){
-  let hit=reached&&el.dataset.stops.split(' ').includes(String(dest.id==null?'home':dest.id))
+  let hit=reached&&el.dataset.stops.split(' ')[0]===String(dest.id==null?'home':dest.id)
   el.classList.toggle('arrived',hit)
-  if(hit){celebrate(el);if(el.classList.add)el.classList.add('burst');setTimeout(()=>el.classList.remove&&el.classList.remove('burst'),760)}
+  if(hit){if(el.classList.add)el.classList.add('burst');setTimeout(()=>el.classList.remove&&el.classList.remove('burst'),760)}
  }
  if(reached)celebrate(home?$('bill'):$('face'))
 }
@@ -4860,9 +4880,25 @@ $('settings').onclick=()=>{
 }
 
 /* ===== 地图选点：点地图落针，拖动微调 ===== */
-let pickPos=null,pickAddr='',pickXY=null
+let pickPos=null,pickAddr='',pickXY=null,pickReal=false
+function syncPick(){
+ if(!pickPos)return
+ if(pickReal!==!!(route.real||baseOnly()))return hidePick()
+ let point
+ if(baseOnly()){
+  const p=basemap.lngLatToContainer(new window.AMap.LngLat(...pickPos))
+  point=[p.getX(),p.getY()]
+ }else point=projectPoint(pickPos)
+ pickXY=point
+ $('pickPin').style.left=point[0]+'px';$('pickPin').style.top=point[1]+'px'
+}
 function unproject(x,y){
  if(!projectPoint||!route)return null
+ if(readyMap&&!route.story&&basemap.containerToLngLat){
+  const point=basemap.containerToLngLat(new window.AMap.Pixel(x,y))
+  return [point.getLng(),point.getLat()]
+ }
+ if(baseOnly())return null
  let pos=[...route.home.pos]
  for(let i=0;i<24;i++){
   const p=projectPoint(pos),ex=x-p[0],ey=y-p[1]
@@ -4876,7 +4912,7 @@ function unproject(x,y){
  return pos
 }
 async function pickAddress(pos){
- if(!route||!route.real)return '地图选点 · 演示位置'
+ if(!route||!route.real&&!baseOnly())return schematicPick
  try{
   const v=await api('geocode/regeo',{location:pos[0].toFixed(6)+','+pos[1].toFixed(6)},serviceKey())
   if(v.formatted_address)return v.formatted_address
@@ -4894,6 +4930,7 @@ async function showPick(x,y){
   if(!routeForm||routeForm.needs!==text||routeForm.scene!==scene||routeForm.dayType!==dayType)historyStack.at(-1).legModes=null
   return true
  }
+ pickReal=!!(route?.real||baseOnly())
  pickXY=[x,y];pickPos=unproject(x,y)
  if(!pickPos)return
  const pin=$('pickPin'),card=$('pickCard')
@@ -4914,7 +4951,7 @@ async function showPick(x,y){
  $('pickAddr').textContent=addr
  const loc=()=>pickPos[0].toFixed(6)+','+pickPos[1].toFixed(6)
  $('pickHome').onclick=()=>{
-  if(route.real)pickedHome={formatted_address:pickAddr,location:loc()}
+  if(pickReal)pickedHome={formatted_address:pickAddr,location:loc()}
   $('address').value=pickAddr;$('address').oninput();change(false)
   message('已把住处设到选点，点推演看看')
  }
@@ -4923,14 +4960,14 @@ async function showPick(x,y){
   if(!beginEdit())return
   const name=pickAddr.replace(/^(江苏省|南京市)/,'').slice(0,18)||'选点'
   const added={kind:'star',place:name,namedPlace:name,raw:'去'+name,time:'12:00',minutes:720,explicit:false,periodOnly:false,
-   freq:null,freqLabel:null,stay:null,modeHint:null,fixedLocation:loc(),pinned:true,fixedAddress:$('address').value,id:Math.max(0,...current.map(n=>n.id))+1}
+   freq:null,freqLabel:null,stay:null,modeHint:null,fixedLocation:pickReal?loc():null,pinned:pickReal,fixedAddress:$('address').value,id:Math.max(0,...current.map(n=>n.id))+1}
   current=sortNeeds([...current,added]);syncNeedsText(current);hidePick()
   if($('address').value.trim())run(current);else message('已加一站，填好住处点推演')
  }
  if($('pickMove'))$('pickMove').onclick=()=>{
   const i=+$('pickStop').value;if(!draft[i]||!beginEdit())return
   const name=pickAddr.replace(/^(江苏省|南京市)/,'').slice(0,18)
-  current=current.map((n,j)=>j===i?{...n,near:false,candidates:[],namedPlace:name||n.namedPlace,place:name||n.place,fixedLocation:loc(),pinned:true,fixedAddress:$('address').value}:n)
+  current=current.map((n,j)=>j===i?{...n,near:false,candidates:[],namedPlace:name||n.namedPlace,place:name||n.place,fixedLocation:pickReal?loc():null,pinned:pickReal,fixedAddress:$('address').value}:n)
   current[i].raw=stationText(current[i]);syncNeedsText(current);hidePick()
   if($('address').value.trim())run(current);else message('站点位置已更新')
  }
