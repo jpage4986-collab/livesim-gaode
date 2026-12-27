@@ -887,12 +887,24 @@ async function extractNeeds(text,provider,timeout=2500){
 const hash=s=>Array.from(s).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,7)
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const lerp=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
-const read=(k,d)=>{try{const value=JSON.parse(localStorage.getItem('move:'+k));return value==null?d:value}catch(e){return d}}
+const read=(k,d)=>{try{const value=JSON.parse(localStorage.getItem('move:'+k));return value==null||d!=null&&typeof d==='object'&&(typeof value!==typeof d||Array.isArray(value)!==Array.isArray(d))?d:value}catch(e){return d}}
 function save(k,v){try{localStorage.setItem('move:'+k,JSON.stringify(v))}catch(e){}}
 let nextRequest=0,cache=read('routes',{})
-async function api(path,params,key){
+async function api(path,params,key,retries=2){
+ for(let attempt=0;;attempt++){
+  try{return await queryOnce(path,params,key)}
+  catch(e){
+   if(attempt>=retries||!/^3\d{4}$/.test(e.message))throw e
+   await new Promise(resolve=>setTimeout(resolve,450*(attempt+1)))
+  }
+ }
+}
+async function queryOnce(path,params,key){
  let id=path+'?'+new URLSearchParams(params),hit=cache[id]
- if(hit&&Date.now()-hit.at<(path.startsWith('weather')?1800000:86400000))return hit.value
+ if(hit?.value&&
+    (path!=='geocode/geo'||valid(hit.value.location))&&
+    (!path.startsWith('place/')||Array.isArray(hit.value)&&hit.value.every(p=>valid(p?.location)))&&
+    Date.now()-hit.at<(path.startsWith('weather')?1800000:86400000))return hit.value
  let now=Date.now(),start=Math.max(now,nextRequest)
  nextRequest=start+380
  await new Promise(done=>setTimeout(done,start-now))
@@ -904,10 +916,14 @@ async function api(path,params,key){
    let r=await fetch('https://restapi.amap.com/'+(path.startsWith('v4/')?'':'v3/')+id+'&key='+encodeURIComponent(key),{signal:abort.signal,referrerPolicy:'no-referrer'})
    d=await r.json()
   }
-  if(d.errcode!=null?d.errcode!=0:d.status!='1')throw Error(/^\d{5}$/.test(d.infocode||'')?d.infocode:'服务异常')
+  if(d.errcode!=null?d.errcode!=0:d.status!='1'){
+   const code=String(d.infocode??d.errcode)
+   throw Error(/^\d{5}$/.test(code)?code:'服务异常')
+  }
   const places=d['po'+'is']
   let value=d.regeocode||d.geocodes&&d.geocodes[0]||d.lives&&d.lives[0]||d.forecasts&&d.forecasts[0]||places&&places.filter(p=>valid(p.location)).map(({name,location,distance,typecode,address,adname,cityname,pname})=>({name,location,distance,typecode,address:typeof address==='string'?address:'',adname:adname||'',cityname:cityname||'',pname:pname||''}))||d.data&&d.data.paths&&d.data.paths[0]||d.route&&d.route.transits&&d.route.transits[0]||d.route&&d.route.paths&&{...d.route.paths[0],taxi_cost:d.route.taxi_cost}
-  if(!value||value.length===0||path.startsWith('geo')&&!valid(value.location)||path.startsWith('weather')&&!(value.weather||value.casts&&value.casts.length)||path.startsWith('direction')&&!(+value.distance>=0&&+value.duration>=0))throw Error('未找到，请改写地址或地点')
+  if(!value||value.length===0||path==='geocode/geo'&&!valid(value.location)||path.startsWith('weather')&&!(value.weather||value.casts&&value.casts.length)||path.startsWith('direction')&&!(+value.distance>=0&&+value.duration>=0))throw Error('未找到，请改写地址或地点')
+  if(path==='direction/walking'&&!value.steps?.length)return value
   cache[id]={at:Date.now(),value}
   cache=Object.assign({},...Object.keys(cache).slice(-160).map(k=>({[k]:cache[k]})));save('routes',cache)
   return value
@@ -927,10 +943,24 @@ function demo(address,needs){
  })
  return {home,stops,seed,real:false,weather:null}
 }
+// 换参数只查一次，鉴权和配额错误直接返回。
+const canRephrase=e=>/^(?:[23]\d{4}|未找到)/.test(e.message)
+let pickedHome=null
+async function locateHome(address,key){
+ if(pickedHome?.formatted_address===address)return pickedHome
+ const point=address.match(/^地图选点 (.+)$/)?.[1]
+ if(valid(point))return {location:point,formatted_address:address}
+ try{return await api('geocode/geo',{address},key)}
+ catch(e){
+  const short=address.replace(/[（(【][^）)】]*[）)】]/g,'').replace(/[，,；;].*$/,'').replace(/\s+/g,'').replace(/\d+号?楼.*$|\d+单元.*$|\d+室$/,'')
+  if(!canRephrase(e)||!short||short===address)throw e
+  return api('geocode/geo',{address:short},key,0)
+ }
+}
 async function anchorOnMap(address,needs,key,progress=()=>{}){
  address=address.trim()
  if(!key)return demo(address,needs)
- let geo=await api('geocode/geo',{address},key),home={name:'新家',kind:'home',location:geo.location,pos:xy(geo.location),adcode:geo.adcode,citycode:geo.citycode,formatted:geo.formatted_address||''},stops=[]
+ let geo=await locateHome(address,key),home={name:'新家',kind:'home',location:geo.location,pos:xy(geo.location),adcode:geo.adcode,citycode:geo.citycode,formatted:geo.formatted_address||''},stops=[]
  progress('看天气…')
  const weather=await fetchWeather(geo.adcode||geo.citycode,key)
  for(let n of needs){
@@ -940,8 +970,25 @@ async function anchorOnMap(address,needs,key,progress=()=>{}){
    continue
   }
   let named=!n.near&&n.namedPlace
-  let choices=named?await api('place/text',{keywords:named,city:geo.citycode||geo.adcode,citylimit:true,offset:3},key):
-    await api('place/around',{location:home.location,keywords:n.place,radius:5000,sortrule:'distance',offset:5},key)
+  const city=geo.citycode||geo.adcode
+  const path=named?'place/text':'place/around'
+  const params=named?{keywords:named,...(city?{city,citylimit:true}:{location:home.location}),offset:3}:
+    {location:home.location,keywords:n.place,radius:5000,sortrule:'distance',offset:5}
+  let choices
+  try{choices=await api(path,params,key)}
+  catch(e){
+   if(canRephrase(e)){
+    const alt={...params}
+    if(named&&city)delete alt.citylimit
+    else alt.radius=named?20000:2500
+    choices=await api(path,alt,key,0).catch(()=>null)
+   }
+  }
+  if(!choices?.length||!valid(choices[0]?.location)){
+   const pos=[home.pos[0],home.pos[1]+.003*(stops.length+1)]
+   stops.push({...n,name:(named||n.place)+' · 待确认',pending:true,pos,location:pos.map(x=>x.toFixed(6)).join(','),candidates:[]})
+   continue
+  }
   let p=choices[0]
   stops.push({...n,name:p.name,location:p.location,pos:xy(p.location),candidates:choices.slice(0,5).map(c=>({name:c.name,location:c.location,distance:c.distance,address:c.address||'',adname:c.adname||''}))})
  }
@@ -1022,8 +1069,9 @@ function routeFare(value){
  return (typeof value==='number'||typeof value==='string'&&value.trim())&&
   Number.isFinite(+value)&&+value>=0?+value:null
 }
-async function legOptions(a,b,home,key,length,walk,weather){
- const options=estimateOptions(length,walk,weather,true)
+async function legOptions(a,b,home,key,length,walk,weather,estimated){
+ const options=estimateOptions(length,walk,weather,!estimated)
+ if(estimated)for(const o of options)o.note='按直线距离估算'
  if(!key||length<0.2)return options
  const origin=a.location,destination=b.location,city=home.adcode||home.citycode
  const jobs=[]
@@ -1108,13 +1156,23 @@ async function sequenceDay(route,key,progress=()=>{},mode=0,prefs){
  let {home,stops,real,weather}=route,routeDayType=route.dayType||inferDayType(stops.map(n=>n.raw||'').join('，'),typeof dayType!=='undefined'?dayType:undefined),chain=[home,...stops.filter(n=>!n.skip),home],legs=[],totalMin=0,km=0,hard=null
  if(chain.length>2)for(let i=1;i<chain.length;i++){
   let a=chain[i-1],b=chain[i],min,length,path=[a.pos,b.pos]
-  if(real&&dist(a.pos,b.pos)>0){
-   progress('连路线 '+i+' / '+(chain.length-1))
-   let p=await api('direction/walking',{origin:a.location,destination:b.location},key)
-   min=Math.ceil(+p.duration/60);length=+p.distance/1000
-   let pts=[].concat(...(p.steps||[]).map(s=>(s.polyline||'').split(';').filter(valid).map(xy)))
-   if(!pts.length&&length>0)throw Error('未找到，请改写地址或地点')
-   path=[a.pos,...pts,b.pos]
+  let estimated=false
+  if(real){
+   const different=dist(a.pos,b.pos)>0
+   let p
+   if(different&&!a.pending&&!b.pending){
+    progress('连路线 '+i+' / '+(chain.length-1))
+    p=await api('direction/walking',{origin:a.location,destination:b.location},key).catch(()=>null)
+   }
+   const pts=Array.isArray(p?.steps)?p.steps.flatMap(s=>String(s?.polyline||'').split(';').filter(valid).map(xy)):[]
+   if(pts.length>=2&&Number.isFinite(+p.distance)&&+p.distance>0&&Number.isFinite(+p.duration)&&+p.duration>0){
+    min=Math.ceil(+p.duration/60);length=+p.distance/1000
+    path=[a.pos,...pts,b.pos]
+   }else{
+    estimated=different
+    length=111.32*Math.hypot((a.pos[0]-b.pos[0])*Math.cos(home.pos[1]*Math.PI/180),a.pos[1]-b.pos[1])
+    min=Math.ceil(length*13)
+   }
   }else{
    length=dist(a.pos,b.pos)*(.38+(route.seed%43||0)/100);min=Math.round(length*13)
    let [x,y]=a.pos,[u,v]=b.pos
@@ -1122,7 +1180,7 @@ async function sequenceDay(route,key,progress=()=>{},mode=0,prefs){
   }
   let walk=min
   progress('比方式 '+i+' / '+(chain.length-1))
-  const options=real?await legOptions(a,b,home,key,length,walk,weather)
+  const options=real?await legOptions(a,b,home,a.pending||b.pending?null:key,length,walk,weather,estimated)
    :estimateOptions(length,walk,weather,false)
   const hint=b.modeHint
   const draft={a,b,walk,length,options,station:b===home?a:b}
@@ -1979,7 +2037,7 @@ async function jsQuery(path,p){
   else if(path.includes('bicycling'))new A.Riding().search(xy(p.origin),xy(p.destination),callback)
   else if(p.origin)new A.Walking().search(xy(p.origin),xy(p.destination),callback)
   else{
-   const search=new A.PlaceSearch({pageSize:p.offset,...(p.city?{city:p.city,citylimit:true}:{})})
+   const search=new A.PlaceSearch({pageSize:p.offset,...(p.city?{city:p.city,citylimit:!!p.citylimit}:{})})
    if(p.radius)search.searchNearBy(p.keywords,xy(p.location),p.radius,callback)
    else search.search(p.keywords,callback)
   }
@@ -2636,12 +2694,13 @@ $('run').innerHTML+=icon('arrow')
 const defaults={address:'南京市鼓楼区汉口路22号',needs:'早上去新街口上班，傍晚买菜，晚上去公园散步',old:'',newRent:'',oldRent:'',nights:'2'}
 let state={...defaults,...read('form',{})},key=currentMapConfig?read('key','79ce415fd5ecc5ef6226bbdbac9690ef'):defaultWebKey,person=normalizePerson(read('person',null)),prefs=normalizePrefs(read('prefs',null))
 let dayType=read('dayType','工作日')==='周末'?'周末':'工作日'
-let scene=scenes[read('scene','move')]?read('scene','move'):'move',compareOn=false
+for(const k of Object.keys(defaults))if(typeof state[k]!=='string')state[k]=defaults[k]
+let scene=Object.hasOwn(scenes,read('scene','move'))?read('scene','move'):'move',compareOn=false
 let scenePrices=read('scenePrices',{});if(!scenePrices||typeof scenePrices!=='object')scenePrices={}
 // 工作日/周末两份草稿分开记：切换只换日常文本，地址/旧家/租金共用。
 const weekendDefault='周末上午去咖啡店，下午去电影院，晚上去商场吃饭'
 let dayDrafts=read('dayDrafts',null)
-if(!dayDrafts||typeof dayDrafts!=='object')dayDrafts={}
+if(!dayDrafts||typeof dayDrafts!=='object'||Array.isArray(dayDrafts))dayDrafts={}
 const draftDefaults={move:{工作日:defaults.needs,周末:weekendDefault},travel:{工作日:'上午去南京博物院待两小时，中午去老门东吃饭，下午去玄武湖公园散步，晚上去夫子庙夜市',周末:'早上8点去便利店买早餐，上午去南京南站赶车，中午去餐厅吃饭'},exam:{工作日:'8:30到南京大学鼓楼校区参加考试，中午去附近餐厅吃饭，下午去图书馆休息',周末:'下午去南京大学鼓楼校区看考场，傍晚去餐厅吃饭，晚上去超市买文具'},care:{工作日:'早上8点去南京鼓楼医院陪护，中午去药店买药，傍晚去超市买菜',周末:'上午去南京鼓楼医院探视，中午去附近餐厅吃饭，下午去公园散步'}}
 const draftKey=(sc=scene,dt=dayType)=>sc+'|'+dt
 for(const sc of Object.keys(scenes))for(const dt of['工作日','周末'])if(typeof dayDrafts[draftKey(sc,dt)]!=='string')dayDrafts[draftKey(sc,dt)]=sc==='move'&&typeof dayDrafts[dt]==='string'?dayDrafts[dt]:draftDefaults[sc][dt]
@@ -2661,7 +2720,7 @@ function renderDaySwitch(){
 function switchDayType(next){
  if(next===dayType){renderDaySwitch();return}
  if(done)toggleResult(false)
- saveDayDraft();dayType=next;save('dayType',dayType)
+ pause();historyStack=[];saveDayDraft();dayType=next;save('dayType',dayType)
  $('needs').value=state.needs=dayDrafts[draftKey()]
  renderDaySwitch();change(false);tags()
  if(!routeForm||routeForm.dayType!==dayType)draftChanged=true
@@ -2714,8 +2773,8 @@ function setCurrentQuote(rent){
  save('form',formValues())
 }
 function switchScene(next){
- if(!scenes[next]||next===scene){renderScene();return}
- saveDayDraft()
+ if(!Object.hasOwn(scenes,next)||next===scene){renderScene();return}
+ pause();historyStack=[];saveDayDraft()
  saveQuote($('address').value,$('newRent').value)
  scenePrices[scene]={nights:$('nights').value}
  scene=next;save('scene',scene);homes=sceneHomes()
@@ -3234,11 +3293,15 @@ async function run(needs,initial=false,legModes){
  }
  try{
   const next=await build(snapshot.address,use)
-  oldRoute=!initial&&snapshot.old.trim()?await build(snapshot.old,use):null
+  oldRoute=null
+  if(!initial&&snapshot.old.trim()){
+   try{oldRoute=await build(snapshot.old,use)}
+   catch{error='另一处地址没查到，暂时只显示当前住处'}
+  }
   if(rehearsal)next.story=true
   route=next
  }catch(e){
-  error='暂用演示地点 · '+(/^\d{5}$|^未找到/.test(e.message)?e.message:e.name=='AbortError'?'请求超时':'连接失败')
+  error='暂用演示地点 · '+(e.name==='AbortError'?'请求超时':'高德查询没返回结果')
   route=await build(snapshot.address,'');oldRoute=!initial&&snapshot.old.trim()?await build(snapshot.old,''):null
  }finally{busy=false;lock(false)}
  if(Array.isArray(legModes)&&legModes.length===route.legs.length){
@@ -3264,6 +3327,8 @@ async function run(needs,initial=false,legModes){
  }
  fit()
  if(error)message(error+(baseFailed?' · '+baseDiagnostic:''),()=>run(needs,initial))
+ else if(route.stops.some(n=>n.pending))message('待确认的站点暂按住处附近估算，点站点可改地点',()=>run(needs,initial))
+ else if(route.real&&route.legs.some(l=>l.options[0].source==='estimate'))message('部分步行路线按直线距离估算')
  else if(!rehearsal&&!jsKey)message(demoBaseMsg)
  else if(!rehearsal&&baseFailed)message(baseDiagnostic||'高德底图加载失败，已切换剪纸地图',retryBase)
  else message(draftChanged?'地图为南京示例，点推演更新':'')
@@ -3366,7 +3431,8 @@ function stopCard(id){
    pushHistory();const next=current.filter(a=>a.id!==id);syncNeedsText(next);closePanel();run(next)
   },n.candidates)
  })
- if((!n.namedPlace||n.near)&&route.real){
+ if(n.pending)piece('没找到这一站，暂按住处附近估算。请编辑地点或在地图上重新选点。')
+ else if((!n.namedPlace||n.near)&&route.real){
   let hint=document.createElement('div');hint.textContent='已选住处附近的首个结果。';$('panel').append(hint)
   $('actions').children[1].disabled=true
  }
@@ -4036,9 +4102,11 @@ if(window.visualViewport){
 }
 function sceneHomes(){
  const list=read('homesByScene',{})[scene]??(scene==='move'?read('homes',[]):[])
- return Array.isArray(list)?list:[]
+ return Array.isArray(list)?[...new Set(list.filter(a=>typeof a==='string'&&a.trim()).map(a=>a.trim()))]:[]
 }
 let travel=read('travel',0),lastArrival='',homes=sceneHomes(),trips=read('trips',[])
+if(!Number.isInteger(travel)||!modes[travel])travel=0
+trips=trips.filter(t=>typeof t?.form?.address==='string'&&typeof t.form.needs==='string'&&(!t.needs||Array.isArray(t.needs)&&t.needs.every(n=>n&&typeof n.raw==='string'&&(n.modeHint==null||Number.isInteger(n.modeHint)&&modes[n.modeHint]))))
 const panel=$('panel')
 const piece=(html,cls='note',parent=panel)=>{
  let el=document.createElement('div');el.className=cls;el.innerHTML=html;parent.append(el);return el
@@ -4196,7 +4264,7 @@ function compareHomes(){
      r.monthly=monthlyKnown(r.rent,travelCost(r).year,n.otherMonthly)
      r.trip=tripTotals(r.rent,state.nights,r.totalMin,travelCost(r).day)
      r.viewing=viewingSummary(n.checks)
-     if(!r.real&&r.verdict.status==='pass'){r.verdict.status='pending';r.verdict.pending.push('演示地点')}
+     if((!r.real||r.stops.some(s=>s.pending))&&r.verdict.status==='pass'){r.verdict.status='pending';r.verdict.pending.push(r.real?'站点待确认':'演示地点')}
     }
    }
    function editNote(r,onTime){
@@ -4511,6 +4579,7 @@ function toolResult(params,items){
 }
 async function toolSimulate(params={}){
  if(busy||reviewing||rehearsal)return {ok:false,error:'请先结束当前推演或核对'}
+ if(!params||typeof params!=='object')return {ok:false,error:'请检查住处和日常'}
  const {home,needs:text,old='',budget='',nights='',dayType:dt}=params
  if(typeof home!=='string'||!home.trim()||home.length>100||typeof text!=='string'||!text.trim()||text.length>260||
     typeof old!=='string'||old.length>100||budget!==''&&!/^\d+(?:\.\d{1,2})?$/.test(String(budget))||
@@ -4538,6 +4607,8 @@ async function toolSimulate(params={}){
 }
 async function toolCompare(homes,params={}){
  if(!Array.isArray(homes)||homes.length<2||homes.length>4)return {ok:false,error:'请提供两到四处住址'}
+ const addresses=homes.map(h=>typeof h==='string'?h:h?.address)
+ if(!params||addresses.some(a=>typeof a!=='string'||!a.trim()||a.length>100)||new Set(addresses.map(a=>a.trim())).size!==homes.length)return {ok:false,error:'请提供不同的有效住址'}
  const results=[]
  for(const home of homes){
   const r=await toolSimulate({...params,home:typeof home==='string'?home:home?.address,budget:home?.budget??params.budget})
@@ -4752,8 +4823,9 @@ async function pickAddress(pos){
  if(!route||!route.real)return '地图选点 · 演示位置'
  try{
   const v=await api('geocode/regeo',{location:pos[0].toFixed(6)+','+pos[1].toFixed(6)},serviceKey())
-  return v.formatted_address||'地图选点'
- }catch(e){return '地图选点 '+pos[0].toFixed(4)+','+pos[1].toFixed(4)}
+  if(v.formatted_address)return v.formatted_address
+ }catch{}
+ return '地图选点 '+pos.map(v=>v.toFixed(6)).join(',')
 }
 async function showPick(x,y){
  pickXY=[x,y];pickPos=unproject(x,y)
@@ -4765,11 +4837,14 @@ async function showPick(x,y){
   +'<div class="row"><button id="pickHome">设为住处</button><button id="pickAdd">加为一站</button></div>'
   +(current.length?'<div class="row"><select id="pickStop" aria-label="改哪一站的位置">'+current.map((n,i)=>'<option value="'+i+'">'+esc(n.namedPlace||n.place)+'</option>').join('')+'</select><button id="pickMove">改这一站位置</button></div>':'')
   +'<div class="row"><button id="pickCancel">取消选点</button><span>拖动图钉可微调</span></div>'
- pickAddr=await pickAddress(pickPos)
- if($('pickAddr'))$('pickAddr').textContent=pickAddr
- const loc=()=>pickPos[0].toFixed(6)+','+pickPos[1].toFixed(6)
  $('pickCancel').onclick=hidePick
+ const selected=pickPos,addr=await pickAddress(selected)
+ if(selected!==pickPos)return
+ pickAddr=addr
+ $('pickAddr').textContent=addr
+ const loc=()=>pickPos[0].toFixed(6)+','+pickPos[1].toFixed(6)
  $('pickHome').onclick=()=>{
+  if(route.real)pickedHome={formatted_address:pickAddr,location:loc()}
   $('address').value=pickAddr;change(false);hidePick()
   message('已把住处设到选点，点推演看看')
  }
@@ -4778,14 +4853,14 @@ async function showPick(x,y){
   pushHistory()
   const name=pickAddr.replace(/^(江苏省|南京市)/,'').slice(0,18)||'选点'
   const added={kind:'star',place:name,namedPlace:name,raw:'去'+name,time:'12:00',minutes:720,explicit:false,periodOnly:false,
-   freq:null,freqLabel:null,stay:null,modeHint:null,fixedLocation:loc(),pinned:true,fixedAddress:$('address').value,id:current.length}
+   freq:null,freqLabel:null,stay:null,modeHint:null,fixedLocation:loc(),pinned:true,fixedAddress:$('address').value,id:Math.max(0,...current.map(n=>n.id))+1}
   current=sortNeeds([...current,added]);syncNeedsText(current);hidePick()
   if($('address').value.trim())run(current);else message('已加一站，填好住处点推演')
  }
  if($('pickMove'))$('pickMove').onclick=()=>{
   const i=+$('pickStop').value;pushHistory()
   const name=pickAddr.replace(/^(江苏省|南京市)/,'').slice(0,18)
-  current=current.map((n,j)=>j===i?{...n,namedPlace:name||n.namedPlace,place:name||n.place,fixedLocation:loc(),pinned:true,fixedAddress:$('address').value}:n)
+  current=current.map((n,j)=>j===i?{...n,near:false,candidates:[],namedPlace:name||n.namedPlace,place:name||n.place,fixedLocation:loc(),pinned:true,fixedAddress:$('address').value}:n)
   syncNeedsText(current);hidePick()
   if($('address').value.trim())run(current);else message('站点位置已更新')
  }
@@ -4813,7 +4888,7 @@ function pickInit(){
   const r=map.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top
   pin.style.left=x+'px';pin.style.top=y+'px';pickXY=[x,y];pickPos=unproject(x,y)
  })
- pin.addEventListener('pointerup',async()=>{drag=false;if(pickPos){pickAddr=await pickAddress(pickPos);if($('pickAddr'))$('pickAddr').textContent=pickAddr}})
+ pin.addEventListener('pointerup',()=>{drag=false;if(pickPos)showPick(...pickXY)})
 }
 pickInit()
 window.LiveSimTool.pick=(x,y)=>showPick(x,y)
