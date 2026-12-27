@@ -720,7 +720,9 @@ function routineError(text){
  for(const [,h,m] of times.matchAll(/([零一二两三四五六七八九十\d]+)[点时]([零一二两三四五六七八九十\d]+分?)?/g)){
   if(numberCN(h)>23||m&&numberCN(m.replace('分',''))>59)return '请检查时间，比如早上八点半到公司'
  }
- if(/(?:每周|每月|每年|一周|一个月|一年)(?:去|到)?\s*(?:-\d+|\d+\.\d+)次/.test(t))return '请用非负整数写次数，比如每周两次'
+ if(/(?:每周|每月|每年|一周|一个月|一年|每星期|每礼拜|每两周|每隔[一两]周|隔周|每半个月|每两个月|每季度|每半年)(?:去|到)?\s*(?:[-−负][零一二两三四五六七八九十\d]+|\d+\.\d+)次/.test(t))return '请用非负整数写次数，比如每周两次'
+ if(/每隔?(?:0+|零)天/.test(t))return '请检查间隔天数，比如每两天去一次'
+ if(/(?:待|停留|呆|坐|锻炼|健身|学习|上课|游泳|跑步)\s*[-−负][零一二两三四五六七八九十\d]+个?(?:小时|钟头|分)|\d+\.\d+个?(?:小时|钟头|分钟)|\d{14,}个?(?:半?小时|钟头)/.test(t))return '请用整分钟写停留时间，比如待90分钟'
  if(/\d{16,}(?:次|天|个?小时|分钟)/.test(t))return '请检查次数和停留时间'
  return ''
 }
@@ -763,7 +765,7 @@ function harnessExtract(text){
   if(!until)until=content.match(new RegExp('(?:'+activities.source.split('|').filter(x=>!['上学','放学','接孩子','送孩子','接娃','送娃','赶车','坐地铁','打卡','取件','拿快递','取快递','休息','午休','上班'].includes(x)).join('|')+'|待|呆|复习[^到]{0,3}|(?<!上|放)学[\\u4e00-\\u9fa5]{0,3}|练[\\u4e00-\\u9fa5]{0,4}|逛街|逛|上[\\u4e00-\\u9fa5]{0,3}课)到(?:凌晨|半夜)?(?:晚上|下午|中午|早上|傍晚|夜里)?(?:([01]?\\d|2[0-3]):([0-5]\\d)|([零一二两三四五六七八九十\\d]{1,3})点(半|[零一二两三四五六七八九十\\d]{1,3}分)?)'))
   let timeText=until?content.replace(until[0],''):content
   let period=Object.keys(hours).filter(x=>timeText.includes(x)).sort((a,b)=>timeText.indexOf(a)-timeText.indexOf(b)||b.length-a.length)[0]
-  if(period){lastPeriod=period;pendingPeriod=null}else if(pendingPeriod){period=pendingPeriod;lastPeriod=period;pendingPeriod=null}else if(!(prev>=1200&&/(?<!\d)(?:0?[0-4]:|[零一二两三四0-4][点时])/.test(timeText))&&lastPeriod&&hours[lastPeriod]>=12&&/(?<!\d)([01]?\d):([0-5]\d)|([零一二两三四五六七八九十\d]{1,3})[点时]/.test(timeText)&&!/第二天|次日|明天|后天/.test(raw))period=lastPeriod
+  if(period){lastPeriod=period;pendingPeriod=null}else if(pendingPeriod){period=pendingPeriod;lastPeriod=period;pendingPeriod=null}else if(!(prev%1440>=1200&&/(?<!\d)(?:0?[0-4]:|[零一二两三四0-4][点时])/.test(timeText))&&lastPeriod&&hours[lastPeriod]>=12&&/(?<!\d)([01]?\d):([0-5]\d)|([零一二两三四五六七八九十\d]{1,3})[点时]/.test(timeText)&&!/第二天|次日|明天|后天/.test(raw))period=lastPeriod
   let num=timeText.match(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)|([零一二两三四五六七八九十\d]{1,3})[点时](半|一刻|三刻|[零一二两三四五六七八九十\d]{1,3}(?:分钟|分)?)?/)
   let h=hours[period],m=0
   if(num){
@@ -774,9 +776,12 @@ function harnessExtract(text){
    if(h>0&&h<12&&hours[period]>=12)h+=12
    if(h===12&&period==='凌晨')h=0
   }
-  let minutes=h==null?Math.min(prev>=1440?2879:1439,prev+(prev>=1260?30:120)):h*60+m
+  let minutes=h==null?Math.min(prev-prev%1440+1439,prev+(prev%1440>=1260?30:120)):h*60+m
   if(until&&!num&&period){let ue=until[1]!=null?+until[1]*60+ +until[2]:numberCN(until[3])*60+(until[4]==='半'?30:until[4]?numberCN(until[4].replace('分','')):0);if(ue<=minutes&&minutes-ue<=120&&ue>360)minutes=ue-60;else if(ue+720<=minutes&&minutes-(ue+720)<=180&&ue+720>360)minutes=ue+660}
-  if(!itineraryWeek&&(prev>=1200&&(period==='凌晨'||num&&minutes<300)||prev>=1440&&minutes<1440))minutes+=1440
+  if(!itineraryWeek&&h!=null){
+   minutes+=prev-prev%1440
+   if(prev%1440>=1200&&(period==='凌晨'||num&&h<5))minutes+=1440
+  }
   if(h>0&&prev<1440&&num&&!num[1]&&!period&&minutes<prev-180&&minutes+720<=1439)minutes+=720
   const wdMatch=raw.match(/(?:每)?周([一二三四五六日天])(?![一二三四五六日天末])/)
   if(wdMatch&&!rangeMatch&&itineraryWeek){const wd='一二三四五六日'.indexOf(wdMatch[1].replace('天','日'));if(weekBase==null){weekBase=wd;lastWeekday=wd}else if(wd!==lastWeekday){weekOffset+=((wd-lastWeekday+7)%7)*1440;lastWeekday=wd}minutes+=weekOffset}
@@ -904,6 +909,7 @@ const hash=s=>Array.from(s).reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const lerp=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
 const read=(k,d)=>{try{const value=JSON.parse(localStorage.getItem('move:'+k));return value==null||d!=null&&typeof d==='object'&&(typeof value!==typeof d||Array.isArray(value)!==Array.isArray(d))?d:value}catch(e){return d}}
+const readByHome=k=>Object.assign(Object.create(null),read(k,{}))
 function save(k,v){try{localStorage.setItem('move:'+k,JSON.stringify(v))}catch(e){}}
 let nextRequest=0,cache=read('routes',{})
 async function api(path,params,key,retries=2){
@@ -1393,9 +1399,11 @@ function annualTotals(r){
  for(let leg of r.legs){const d=legDays(leg);min+=(leg.baseMin??leg.min)*d;km+=leg.length*d}
  return {min,km,hours:min/60}
 }
-const validRent=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&+v>=0&&+v<=Number.MAX_SAFE_INTEGER/100
+const validAmount=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&+v>=0&&+v<=Number.MAX_SAFE_INTEGER/100
+const validRent=v=>validAmount(v)&&+(+v).toFixed(2)===+v
+const rentDiff=(a,b)=>+Math.abs(a-b).toFixed(2)
 function rentLimit(oldRent,newRent,hours,value){
- if(!validRent(value)||!Number.isFinite(hours))return null
+ if(!validAmount(value)||!Number.isFinite(hours))return null
  const change=hours*value/12||0
  if(!Number.isFinite(change))return null
  const limit=validRent(oldRent)?+oldRent+change:null
@@ -1444,6 +1452,7 @@ const defaultPrefs=()=>({...personaPresets[0][1]})
 function normalizePrefs(p){
  const out=defaultPrefs()
  if(p&&typeof p==='object')for(const [k] of personaDims){
+  if(typeof p[k]!=='number'&&typeof p[k]!=='string')continue
   const v=Number(p[k]);if(Number.isFinite(v))out[k]=Math.max(0,Math.min(5,Math.round(v)))
  }
  return out
@@ -1628,7 +1637,7 @@ function homeVerdict(home,limits={},priceLabel='月租'){
  if(home.veto)reasons.push(home.vetoNote?'不能接受：'+home.vetoNote:'有不能接受的地方')
  if(limits.budget!=null&&limits.budget!==''){
   if(!validRent(home.rent))pending.push('还没填'+priceLabel)
-  else if(+home.rent>+limits.budget)reasons.push(priceLabel+'超 '+Math.round(+home.rent-+limits.budget)+' 元')
+  else if(+home.rent>+limits.budget)reasons.push(priceLabel+'超 '+rentDiff(home.rent,limits.budget)+' 元')
  }
  if(limits.maxRoad!=null&&limits.maxRoad!==''){
   if(adjustedMin>+limits.maxRoad)reasons.push('全天在路上 '+adjustedMin+' 分，超底线 '+(adjustedMin-+limits.maxRoad)+' 分')
@@ -1657,7 +1666,7 @@ function homeDecision(items,ordered,labels={}){
  const isBase=x=>x===base||String(x.address||'').trim()===String(base.address||'').trim()
  const vsBase=x=>{const d=x.verdict.adjustedMin-base.verdict.adjustedMin,r=rentOf(x),br=rentOf(base)
   const parts=[isBase(x)?'就是'+currentLabel:d===0?'每天在路上和当前一样久':d<0?'比当前每天少走 '+(-d)+' 分钟':'比当前每天多走 '+d+' 分钟']
-  if(!isBase(x)&&r!=null&&br!=null)parts.push(r===br?priceLabel+'一样':r>br?priceLabel+'多 '+(r-br)+' 元':priceLabel+'少 '+(br-r)+' 元')
+  if(!isBase(x)&&r!=null&&br!=null)parts.push(r===br?priceLabel+'一样':priceLabel+(r>br?'多 ':'少 ')+rentDiff(r,br)+' 元')
   return parts.join('，')}
  if(pass.length===1)return {kind:'one',headline:'建议先看 '+pass[0].address,detail:items.length+' 套里只有它符合你的底线。'+vsBase(pass[0])+'。'}
  if(pass.length>1){const top=pass[0],tied=pass.filter(x=>x.fitScore===top.fitScore&&x.verdict.adjustedMin===top.verdict.adjustedMin)
@@ -1899,7 +1908,7 @@ function pairedTravel(r,old){
 // 年净值按分计算，最后再折月，避免月均舍入把打平推迟一个月。
 function moveBalance(oldRent,newRent,hours,value,cost,months,extraFare=0){
  if(!Number.isFinite(extraFare))return null
- if(![oldRent,newRent,value,cost,months].every(validRent)||!Number.isFinite(hours)||
+ if(!validAmount(value)||![oldRent,newRent,cost,months].every(validRent)||!Number.isFinite(hours)||
     !Number.isSafeInteger(+months)||+months<1)return null
  const cents=x=>Math.round(x*100)
  const fee=cents(cost),rent=cents(newRent)
@@ -2712,7 +2721,8 @@ const defaults={address:'南京市鼓楼区汉口路22号',needs:'早上去新�
 let state={...defaults,...read('form',{})},key=currentMapConfig?read('key','79ce415fd5ecc5ef6226bbdbac9690ef'):defaultWebKey,person=normalizePerson(read('person',null)),prefs=normalizePrefs(read('prefs',null))
 let dayType=read('dayType','工作日')==='周末'?'周末':'工作日'
 for(const k of Object.keys(defaults))if(typeof state[k]!=='string')state[k]=defaults[k]
-let scene=Object.hasOwn(scenes,read('scene','move'))?read('scene','move'):'move',compareOn=false
+const savedScene=read('scene','move')
+let scene=typeof savedScene==='string'&&Object.hasOwn(scenes,savedScene)?savedScene:'move',compareOn=false
 let scenePrices=read('scenePrices',{});if(!scenePrices||typeof scenePrices!=='object')scenePrices={}
 // 工作日/周末两份草稿分开记：切换只换日常文本，地址/旧家/租金共用。
 const weekendDefault='周末上午去咖啡店，下午去电影院，晚上去商场吃饭'
@@ -2771,7 +2781,7 @@ function renderScene(){
 }
 // 搬家沿用旧版地址键，其他场景分开存放。报价和看房记录共用同一条记录。
 const noteKey=a=>scene==='move'?a.trim():scene+'|'+a.trim()
-const quoteFor=a=>read('homeNotes',{})[noteKey(a)]?.rent
+const quoteFor=a=>readByHome('homeNotes')[noteKey(a)]?.rent
 function syncQuoteForm(address,rent){
  const a=String(address||'').trim();if(!a)return
  let changed=false
@@ -2781,7 +2791,7 @@ function syncQuoteForm(address,rent){
 }
 function saveQuote(address,rent){
  if(!address.trim()||rent!==''&&!validRent(rent))return
- const notes=read('homeNotes',{}),k=noteKey(address)
+ const notes=readByHome('homeNotes'),k=noteKey(address)
  if((notes[k]?.rent??'')!==rent){notes[k]={...notes[k],rent};save('homeNotes',notes)}
  syncQuoteForm(address,rent)
 }
@@ -3563,7 +3573,7 @@ function rentCard(r,old,pair){
   const v=input.value
   const warn=msg=>{out.innerHTML=msg}
   if(!validRent(oldRent)||!validRent(newRent))return warn('请先在对比旧家中填写两处月租。')
-  if(!validRent(v))return warn('请在上方填写每小时金额，填 0 只算钱。')
+  if(!validAmount(v))return warn('请在上方填写每小时金额，填 0 只算钱。')
   if(!validRent(cost.value)||cost.validity?.stepMismatch)return warn('请填写非负金额，最多两位小数。')
   if(!Number.isSafeInteger(+months.value)||+months.value<1)return warn('住期请填正整数月。')
   const calc=(h,f,value=v)=>moveBalance(oldRent,newRent,h,value,cost.value,months.value,include?f?.extra??null:0)
@@ -3604,7 +3614,7 @@ function rentCard(r,old,pair){
  }
  input.oninput=()=>{
   if(rehearsal)rehearsal.value=input.value
-  else save('hourValue',validRent(input.value)?input.value:'')
+  else save('hourValue',validAmount(input.value)?input.value:'')
   update()
  }
  update()
@@ -3813,7 +3823,7 @@ function surpriseRows(){
 }
 function signingCard(onQuote){
  const homeKey=rehearsal?null:state.address.trim()
- const savedAll=read('signingByHome',{}),saved=homeKey?savedAll[homeKey]||{}:{}
+ const savedAll=readByHome('signingByHome'),saved=homeKey?savedAll[homeKey]||{}:{}
  const rent0=rehearsal?pickup.newRent:state.newRent
  const card=piece('<details class="trial"><summary>签约当天，要准备多少钱？</summary>'+
   '<div>月租付得起，押一付三当天也要先拿出一大笔。押金是暂时占用，预付租金覆盖对应月份，不重复算进长期成本。</div>'+
@@ -3831,7 +3841,7 @@ function signingCard(onQuote){
   '<details class="trial"><summary>签约前逐项确认 · 口头承诺写进合同</summary><div id="contractList"></div><div id="contractResult" aria-live="polite"></div></details>'+
   '</details>','traj')
  const contractItems=['房东证件与房屋权属一致','押金退还条件和时限写明','提前退租的违约金写明','维修谁负责、多久修写明','水电燃气单价和缴费方式写明','学位、停车、充电等承诺写进合同','中介费金额和发票写明']
- const contractAll=read('contractByHome',{}),checked=homeKey?contractAll[homeKey]||{}:{}
+ const contractAll=readByHome('contractByHome'),checked=homeKey?contractAll[homeKey]||{}:{}
  const list=$('contractList')
  contractItems.forEach((item,i)=>{
   const label=document.createElement('label'),box=document.createElement('input')
@@ -3901,7 +3911,7 @@ function showList(group,restore){
    lines.push((route.weatherExtraMin>0?'今天在路上 ':'每天在路上 ')+route.totalMin+' 分钟'+(route.weatherExtraMin>0?'，平常约 '+route.baseTotalMin+' 分钟':'')+((scene==='move'||rehearsal)||rehearsal?'，一年约 '+Math.round(annualTotals(route).hours)+' 小时，按平常天气算':','+sceneOf(scene).unit+(validNights(state.nights)?' '+state.nights+' 晚若每天都这样走，路上约 '+route.totalMin*+state.nights+' 分钟':'先填晚数')))
    lines.push(!guard.stops.length?'还没写到达时间，暂时无法判断能否准点':guard.maxLate?'写明时间的事最多会晚 '+guard.maxLate+' 分钟，先看一步补救':'写明时间的事都能赶上')
    if(scene!=='move'&&!rehearsal){const t=tripTotals(state.newRent,state.nights,route.totalMin,travelCost(route).day);lines.push(t.total!=null?sceneOf(scene).unit+'已知合计约 '+t.total+' 元，含住宿和预估交通费':'填每晚价和晚数，算'+sceneOf(scene).unit+'已知合计')}
-   else if(oldRoute&&validRent(state.oldRent)&&validRent(state.newRent)&&!rehearsal)lines.push('月租 '+(+state.newRent>+state.oldRent?'多 '+(+state.newRent-+state.oldRent)+' 元':+state.newRent<+state.oldRent?'少 '+(+state.oldRent-+state.newRent)+' 元':'一样')+'，签约当天要备多少钱在下面折叠里')
+   else if(oldRoute&&validRent(state.oldRent)&&validRent(state.newRent)&&!rehearsal)lines.push('月租 '+(+state.newRent>+state.oldRent?'多 '+rentDiff(state.newRent,state.oldRent)+' 元':+state.newRent<+state.oldRent?'少 '+rentDiff(state.newRent,state.oldRent)+' 元':'一样')+'，签约当天要备多少钱在下面折叠里')
    else lines.push('签约当天要备多少钱、合同逐项确认，在下面折叠里')
    headline.innerHTML='<b>先看这三句</b><br>'+lines.map(esc).join('<br>')
   }
@@ -4130,12 +4140,21 @@ function sceneHomes(){
 }
 let travel=read('travel',0),lastArrival='',homes=sceneHomes(),trips=read('trips',[])
 if(!Number.isInteger(travel)||!modes[travel])travel=0
-trips=trips.filter(t=>typeof t?.form?.address==='string'&&typeof t.form.needs==='string'&&(!t.needs||Array.isArray(t.needs)&&t.needs.every(n=>n&&typeof n.raw==='string'&&(n.modeHint==null||Number.isInteger(n.modeHint)&&modes[n.modeHint]))))
+trips=trips.filter(t=>typeof t?.form?.address==='string'&&typeof t.form.needs==='string')
 for(const t of trips){
  if(!Number.isInteger(t.travel)||!modes[t.travel])t.travel=0
- if(t.needs&&(t.needs.length>6||t.needs.some(n=>typeof n.place!=='string'||!Number.isSafeInteger(n.minutes)||
-    n.stay!=null&&(!Number.isSafeInteger(n.stay)||n.stay<0)||n.freq!=null&&(!Number.isFinite(n.freq)||n.freq<0)))){
-  t.needs=harnessExtract(t.form.needs);t.legModes=null
+ if(typeof t.form.scene!=='string'||!Object.hasOwn(scenes,t.form.scene))delete t.form.scene
+ if(!Number.isFinite(t.min)||t.min<0)t.min='—'
+ const broken=n=>typeof n?.raw!=='string'||typeof n.place!=='string'||!Number.isSafeInteger(n.minutes)||
+  n.modeHint!=null&&(!Number.isInteger(n.modeHint)||!modes[n.modeHint])||
+  n.stay!=null&&(!Number.isSafeInteger(n.stay)||n.stay<0)||n.freq!=null&&(!Number.isFinite(n.freq)||n.freq<0)
+ if(!Array.isArray(t.needs)||t.needs.length>6||t.needs.some(broken)){
+  const parsed=harnessExtract(t.form.needs)
+  // 只有原文逐站对应，才能沿用选点和按顺序保存的走法。
+  if(parsed.length===t.needs?.length&&parsed.every((n,i)=>n.raw===t.needs[i]?.raw)){
+   t.needs=parsed.map((n,i)=>broken(t.needs[i])?n:t.needs[i])
+   if(t.needs.some((n,i)=>n.minutes!==parsed[i].minutes)||new Set(t.needs.map(n=>n.id)).size!==parsed.length)t.legModes=null
+  }else{t.needs=parsed;t.legModes=null}
  }
 }
 const panel=$('panel')
@@ -4222,7 +4241,7 @@ function records(){
  trips.forEach((t,i)=>{
   let row=piece('','row record')
   let b=button('',()=>{closePanel();loadPlan(t.form,t.travel,t.needs,t.legModes)},row)
-  b.innerHTML='<b>'+esc(t.form.address)+'</b><small>'+(t.form.scene?sceneOf(t.form.scene).short+' · ':'')+new Date(t.at).toLocaleDateString()+' · '+(t.real?'真实':'演示')+' · '+modes[t.travel]+(t.travel?'估算':'')+' '+t.min+' 分</small>'
+  b.innerHTML='<b>'+esc(t.form.address)+'</b><small>'+(t.form.scene?sceneOf(t.form.scene).short+' · ':'')+(Number.isFinite(t.at)?new Date(t.at).toLocaleDateString():'日期未知')+' · '+(t.real?'真实':'演示')+' · '+modes[t.travel]+(t.travel?'估算':'')+' '+t.min+' 分</small>'
   button('×',()=>{trips.splice(i,1);save('trips',trips);records()},row).setAttribute('aria-label','删除行程 '+(i+1))
  })
 }
@@ -4240,7 +4259,7 @@ function compareHomes(){
    const rentInput=document.createElement('input')
    rentInput.type='number';rentInput.min='0';rentInput.step='0.01';rentInput.inputMode='decimal'
    rentInput.placeholder=sceneOf(scene).price+'选填';rentInput.setAttribute('aria-label',a+' '+sceneOf(scene).price);rentInput.value=quoteFor(a)??''
-   rentInput.onchange=()=>{if(rentInput.value!==''&&!validRent(rentInput.value)){warn.textContent=sceneOf(scene).price+'不能是负数，请检查金额';rentInput.focus();return}warn.textContent='';saveQuote(a,rentInput.value)}
+   rentInput.onchange=()=>{if(rentInput.value!==''&&!validRent(rentInput.value)){warn.textContent=sceneOf(scene).price+'请填非负数，最多两位小数';rentInput.focus();return}warn.textContent='';saveQuote(a,rentInput.value)}
    row.append(rentInput)
    button('移除',()=>{list=list.filter(v=>v!==a);persist();draw()},row)
   }
@@ -4284,7 +4303,7 @@ function compareHomes(){
     r.fitScore=convenienceScore(r,prefs).score
     r.delay=punctuality(r.legs,departure)
    }
-   let notes=read('homeNotes',{}),limitsByScene=read('limitsByScene',{}),limits=limitsByScene[scene]||(scene==='move'?read('limits',{}):{})
+   let notes=readByHome('homeNotes'),limitsByScene=read('limitsByScene',{}),limits=limitsByScene[scene]||(scene==='move'?read('limits',{}):{})
    const noteOf=r=>notes[noteKey(r.address)]||{}
    function enrich(){
     for(const r of result){
@@ -4314,8 +4333,8 @@ function compareHomes(){
     const noteWarn=piece('','warn');noteWarn.setAttribute('role','alert')
     button('保存'+(scene==='move'?'看房':'住处')+'记录',()=>{
      const rv=$('noteRent').value,ov=$('noteOut').value,bv=$('noteBack').value,oth=scene==='move'?$('noteOther').value:(n.otherMonthly??'')
-     if(rv!==''&&!validRent(rv)){noteWarn.textContent=sceneOf(scene).price+'不能是负数，请检查金额';$('noteRent').focus();return}
-     if(oth!==''&&!validRent(oth)){noteWarn.textContent='其他每月固定支出不能是负数，没有填 0';$('noteOther').focus();return}
+     if(rv!==''&&!validRent(rv)){noteWarn.textContent=sceneOf(scene).price+'请填非负数，最多两位小数';$('noteRent').focus();return}
+     if(oth!==''&&!validRent(oth)){noteWarn.textContent='其他每月固定支出请填非负数，最多两位小数';$('noteOther').focus();return}
      if(!validExtra(ov)||!validExtra(bv)){noteWarn.textContent='实测填路线没算到的额外时间，请输入 0～120 整分钟';$(validExtra(ov)?'noteBack':'noteOut').focus();return}
      const checks={};for(const [name] of viewingItems){const v=$('check-'+name).value;if(v)checks[name]=v}
      notes[noteKey(r.address)]={...n,rent:$('noteRent').value,extraOut:$('noteOut').value,extraBack:$('noteBack').value,veto:$('noteVeto').checked,vetoNote:$('noteVetoText').value.trim(),otherMonthly:oth,checks,remark:$('noteRemark').value.trim()}
@@ -4352,7 +4371,7 @@ function compareHomes(){
     const limitWarn=piece('','warn');limitWarn.setAttribute('role','alert')
     const applyLimits=()=>{
      const bv=$('limitBudget').value,rv=$('limitRoad').value
-     if(bv!==''&&!validRent(bv)){limitWarn.textContent=sceneOf(scene).price+'上限不能是负数，请检查金额';$('limitBudget').focus();return}
+     if(bv!==''&&!validRent(bv)){limitWarn.textContent=sceneOf(scene).price+'上限请填非负数，最多两位小数';$('limitBudget').focus();return}
      if(rv!==''&&!(/^\d+$/.test(rv)&&+rv<=1440)){limitWarn.textContent='全天在路上请填 0～1440 整分钟';$('limitRoad').focus();return}
      const t=$('limitEarliest').value
      limits={budget:$('limitBudget').value,maxRoad:$('limitRoad').value,mustOnTime:$('limitOnTime').checked,earliest:t?+t.slice(0,2)*60+ +t.slice(3,5):null}
@@ -4586,7 +4605,7 @@ function showConfirm(params,needs){
   $('cfOk').onclick=()=>{
    const v=values()
    if(routineError(v.needs)){$('cfError').textContent=routineError(v.needs);return}
-   if(!v.home||!harnessExtract(v.needs).length||$('cfBudget').validity?.valid===false||v.budget!==''&&!validRent(v.budget)){
+   if(!validHome(v.home)||!harnessExtract(v.needs).length||$('cfBudget').validity?.valid===false||v.budget!==''&&!validRent(v.budget)){
     $('cfError').textContent='请填写住处和至少一站，金额须为非负数，最多两位小数。';return
    }
    finish({...v,confirmed:true})
@@ -4598,7 +4617,7 @@ function toolResult(params,items){
  const verified=(items||[]).filter(i=>i.verified||params.confirmed).map(i=>i.label)
  const guessed=params.confirmed?[]:(items||[]).filter(i=>!i.verified).map(i=>i.label)
  return {
-  ok:true,scene:params.scene||scene,home:params.home||state.address,dayType,
+  ok:true,real:route.real,scene:params.scene||scene,home:params.home||state.address,dayType,
   totalMin:route.totalMin,km:+route.km.toFixed(2),level:$('level').textContent,
   score:convenienceScore(route,prefs).score,
   annualHours:+annual.hours.toFixed(1),annualFare:fare.year,dailyFare:fare.day,
@@ -4609,13 +4628,16 @@ function toolResult(params,items){
   verified,guessed,needs_confirmation:guessed
  }
 }
+const validHome=s=>typeof s==='string'&&s.length<=100&&!/[\r\n]/.test(s)&&!!s.replace(/[\s\u200b-\u200f\u2060]/g,'')
 async function toolSimulate(params={}){
  if(busy||reviewing||rehearsal)return {ok:false,error:'请先结束当前推演或核对'}
  if(!params||typeof params!=='object')return {ok:false,error:'请检查住处和日常'}
  const {home,needs:text,old='',budget='',nights='',dayType:dt}=params
- if(typeof home!=='string'||!home.trim()||home.length>100||typeof text!=='string'||!text.trim()||text.length>260||
-    typeof old!=='string'||old.length>100||budget!==''&&(!validRent(budget)||!/^\d+(?:\.\d{1,2})?$/.test(String(budget)))||
-    params.scene!=null&&typeof params.scene!=='string'||nights!==''&&!validNights(nights))return {ok:false,error:'请检查住处、日常、金额和晚数'}
+ if(!validHome(home)||typeof text!=='string'||!text.trim()||text.length>260||
+    old!==''&&!validHome(old)||budget!==''&&(!validRent(budget)||!/^\d+(?:\.\d{1,2})?$/.test(String(budget)))||
+    params.scene!==undefined&&(typeof params.scene!=='string'||!Object.hasOwn(scenes,params.scene))||
+    dt!==undefined&&!['工作日','周末'].includes(dt)||params.confirm!==undefined&&!['auto','ask'].includes(params.confirm)||
+    params.autoplay!==undefined&&typeof params.autoplay!=='boolean'||nights!==''&&!validNights(nights))return {ok:false,error:'请检查住处、日常、金额和晚数'}
  params={...params,source:'assistant',confirmed:false,home:home.trim(),scene:Object.hasOwn(scenes,params.scene)?params.scene:'move'}
  if(routineError(text))return {ok:false,error:routineError(text)}
  let needs=harnessExtract(text)
@@ -4641,13 +4663,14 @@ async function toolSimulate(params={}){
 async function toolCompare(homes,params={}){
  if(!Array.isArray(homes)||homes.length<2||homes.length>4)return {ok:false,error:'请提供两到四处住址'}
  const addresses=homes.map(h=>typeof h==='string'?h:h?.address)
- if(!params||addresses.some(a=>typeof a!=='string'||!a.trim()||a.length>100)||new Set(addresses.map(a=>a.trim())).size!==homes.length)return {ok:false,error:'请提供不同的有效住址'}
+ if(!params||typeof params!=='object'||Array.isArray(params)||addresses.some(a=>!validHome(a))||new Set(addresses.map(a=>a.trim())).size!==homes.length)return {ok:false,error:'请提供不同的有效住址'}
  const results=[]
  for(const home of homes){
   const r=await toolSimulate({...params,home:typeof home==='string'?home:home?.address,budget:home?.budget??params.budget})
   if(!r.ok)return r
   results.push(r)
  }
+ if(results.some(r=>r.real!==results[0].real))return {ok:false,error:'部分住处没查到真实路线，请核对地址后再比较'}
  results.sort((a,b)=>(a.totalMin??1e9)-(b.totalMin??1e9))
  return {ok:true,ranked:results,best:results[0]||null}
 }
@@ -4681,7 +4704,7 @@ const toolManifest={
     dayType:{type:'string',enum:['工作日','周末']},
     confirm:{type:'string',enum:['ask','auto'],description:'ask 先弹核实卡给用户确认，默认为 ask，auto 跳过'},
     autoplay:{type:'boolean'}},required:['home','needs']},
-   returns:{type:'object',properties:{ok:{type:'boolean'},totalMin:{type:'number'},annualHours:{type:'number'},annualFare:{type:'number'},level:{type:'string'},score:{type:'number'},stops:{type:'array'},late:{type:'array'},conclusion:{type:'string'},verified:{type:'array'},guessed:{type:'array'},needs_confirmation:{type:'array'}}},
+   returns:{type:'object',properties:{ok:{type:'boolean'},real:{type:'boolean'},totalMin:{type:'number'},annualHours:{type:'number'},annualFare:{type:'number'},level:{type:'string'},score:{type:'number'},stops:{type:'array'},late:{type:'array'},conclusion:{type:'string'},verified:{type:'array'},guessed:{type:'array'},needs_confirmation:{type:'array'}}},
    example:"LiveSimTool.simulate({scene:'move',home:'南京市鼓楼区汉口路22号',needs:'早上8点送娃去幼儿园，傍晚买菜',budget:3200})"},
   {name:'compare',description:'同一份日常对比多处住处并排名',
    parameters:{type:'object',properties:{homes:{type:'array',items:{type:'string'}},needs:{type:'string'},scene:{type:'string'}},required:['homes','needs']},
@@ -4776,7 +4799,7 @@ async function handleMessage(e){
  const reply=(type,payload)=>{if(e.source&&e.source.postMessage)e.source.postMessage({type,id:d.id,...payload},origin)}
  if(d.type==='livesim:manifest'){reply('livesim:manifest',{manifest:toolManifest});return}
  if(d.type!=='livesim:call')return
- if(!['simulate','compare','explain'].includes(d.method)){reply('livesim:result',{result:{ok:false,error:'未知方法 '+d.method}});return}
+ if(!['simulate','compare','explain'].includes(d.method)){reply('livesim:result',{result:{ok:false,error:'不支持这个操作'}});return}
  const sameOrigin=typeof location!=='undefined'&&origin===location.origin
  if(!sameOrigin&&!approvedOrigins.has(origin)){
   if(!await askOrigin(origin,d.method)){reply('livesim:result',{result:{ok:false,cancelled:true,error:'用户未允许此来源调用'}});return}
@@ -4792,7 +4815,7 @@ async function handleMessage(e){
   else if(!route||!route.legs.length)result=toolExplain()
   else if(await askExplainShare(origin))result=toolExplain()
   else result={ok:false,cancelled:true,error:'用户未确认分享住址与站点'}
- }catch(err){result={ok:false,error:String(err&&err.message||err)}}
+ }catch(err){result={ok:false,error:'推演未完成，请检查输入后重试'}}
  reply('livesim:result',{result})
 }
 window.addEventListener('message',e=>{messageQueue=messageQueue.then(()=>handleMessage(e)).catch(()=>{})})
